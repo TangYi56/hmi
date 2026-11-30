@@ -63,6 +63,13 @@ their caches contain the old absolute source paths and cannot be reused as-is.
 ``scripts/build.sh [-p]`` does the same and is what ``.vscode/tasks.json``
 runs. Add ``DRY=1`` to only print the command.
 
+The firmware version comes from the tracked ``VERSION`` file (currently
+``v3.14.2.0``) instead of git tags: the SDK script expects a ``v3.7-rtk-``
+prefixed tag, which this repository does not carry, so every build used to fall
+back to ``0.0.0.0``. Bump ``VERSION`` when releasing, or pass
+``-DDASHBOARD_GENERATE_VERSION=ON`` to regenerate it from an annotated tag.
+Note that the MP header ``Version`` field still comes from ``mp.ini``.
+
 Two images land in ``bin/``:
 
 * ``app.bin`` - headerless application image at ``BANK0_APP_ADDR``, what

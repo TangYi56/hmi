@@ -7,8 +7,15 @@ set(REALTEK_APP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../zephyrproject/realtek-app"
     CACHE PATH "Path to the Realtek application SDK")
 
 #===========version generation===========
-include("${REALTEK_APP_DIR}/cmake/version_generate.cmake")
-generate_version()
+# The version is pinned in the tracked VERSION file: this repository has no
+# release tag matching the SDK's expected 'v3.7-rtk-' prefix, so the SDK script
+# always falls back to 0.0.0.0. Set -DDASHBOARD_GENERATE_VERSION=ON to
+# regenerate the file from an annotated tag instead.
+option(DASHBOARD_GENERATE_VERSION "Regenerate VERSION from git tags" OFF)
+if(DASHBOARD_GENERATE_VERSION)
+    include("${REALTEK_APP_DIR}/cmake/version_generate.cmake")
+    generate_version()
+endif()
 #===========version generation===========
 #===========post build===========
 # post build should be called before find_package

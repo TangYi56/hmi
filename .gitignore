@@ -107,3 +107,5 @@ SphinxLint.txt
 TextEncoding.txt
 YAMLLint.txt
 VERSION
+# The dashboard version is pinned in the tracked VERSION file (see CMakeLists.txt).
+!VERSION
