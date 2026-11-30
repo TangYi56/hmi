@@ -25,10 +25,19 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# Support both <workspace>/applications/scripts and <workspace>/scripts.
+if [ -f "$REPO_ROOT/CMakeLists.txt" ]; then
+  APP_ROOT="$REPO_ROOT"
+elif [ -f "$REPO_ROOT/applications/CMakeLists.txt" ]; then
+  APP_ROOT="$REPO_ROOT/applications"
+else
+  APP_ROOT="$REPO_ROOT"
+fi
+
 # ---- Can be overridden by positional arguments or environment variables ----
 PORT="${1:-${PORT:-/dev/ttyUSB0}}"
 MPCLI="${MPCLI:-$SCRIPT_DIR/tool/mpcli/mpcli}"
-FW="${FW:-$REPO_ROOT/bin/app.bin}"
+FW="${FW:-$APP_ROOT/bin/app.bin}"
 ADDR="${ADDR:-0x7009E000}"
 BAUD="${BAUD:-2000000}"
 

@@ -15,9 +15,15 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# The script branch is mounted at <workspace>/applications/scripts, so ".."
-# is already the application directory; do not append "applications" again.
-APP_ROOT="$REPO_ROOT"
+# This branch serves two layouts: <workspace>/applications/scripts (app root is
+# the parent of scripts/) and <workspace>/scripts (app root is applications/).
+if [ -f "$REPO_ROOT/CMakeLists.txt" ]; then
+  APP_ROOT="$REPO_ROOT"
+elif [ -f "$REPO_ROOT/applications/CMakeLists.txt" ]; then
+  APP_ROOT="$REPO_ROOT/applications"
+else
+  APP_ROOT="$REPO_ROOT"
+fi
 
 BOARD="${BOARD:-rtl87x3g_evb}"
 PRISTINE=""

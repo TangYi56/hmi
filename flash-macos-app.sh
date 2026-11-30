@@ -30,6 +30,15 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 TOOL_DIR="$SCRIPT_DIR/tool/mpcli"
 
+# Support both <workspace>/applications/scripts and <workspace>/scripts.
+if [ -f "$REPO_ROOT/CMakeLists.txt" ]; then
+  APP_ROOT="$REPO_ROOT"
+elif [ -f "$REPO_ROOT/applications/CMakeLists.txt" ]; then
+  APP_ROOT="$REPO_ROOT/applications"
+else
+  APP_ROOT="$REPO_ROOT"
+fi
+
 die() { echo "[flash] $*" >&2; exit 1; }
 
 # The most common pitfall when opening fails: mpcli only recognizes "executable" and reports both "missing" and "not executable" vaguely.
@@ -76,7 +85,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-FW="${FW:-$REPO_ROOT/bin/app.bin}"
+FW="${FW:-$APP_ROOT/bin/app.bin}"
 ADDR="${ADDR:-0x7009E000}"
 
 # ---- Tool path: like the other platform scripts, defaults to the repo-bundled tool/mpcli/ ----

@@ -15,9 +15,18 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
+# Support both <workspace>/applications/scripts and <workspace>/scripts.
+if [ -f "$REPO_ROOT/CMakeLists.txt" ]; then
+  APP_ROOT="$REPO_ROOT"
+elif [ -f "$REPO_ROOT/applications/CMakeLists.txt" ]; then
+  APP_ROOT="$REPO_ROOT/applications"
+else
+  APP_ROOT="$REPO_ROOT"
+fi
+
 WIN_HOST="${WIN_HOST:-main-win-pc}"
 PORT="${1:-${PORT:-COM4}}"
-FW="${FW:-$REPO_ROOT/bin/app.bin}"
+FW="${FW:-$APP_ROOT/bin/app.bin}"
 ADDR="${ADDR:-0x7009E000}"
 BAUD="${BAUD:-2000000}"
 DRY="${DRY:-0}"

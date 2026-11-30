@@ -5,7 +5,11 @@ rem Flash the RTL87X3G application from native Windows cmd.exe.
 rem Usage: flash-win32-app.bat COM13
 rem Optional environment variables: BAUD, FW, ADDR, MPCLI_EXE, DRY, NOPAUSE.
 
+rem Support both <workspace>\applications\scripts and <workspace>\scripts.
 for %%I in ("%~dp0..") do set "APP_ROOT=%%~fI"
+if exist "%APP_ROOT%\CMakeLists.txt" goto :app_root_ready
+if exist "%APP_ROOT%\applications\CMakeLists.txt" set "APP_ROOT=%APP_ROOT%\applications"
+:app_root_ready
 
 rem A positional COM port takes precedence over the PORT environment variable.
 if not "%~1"=="" set "PORT=%~1"

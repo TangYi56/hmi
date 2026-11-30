@@ -10,9 +10,12 @@ rem   scripts\build.bat --pristine
 rem   set BOARD=rtl87x3g_evb && scripts\build.bat
 rem   set DRY=1 && scripts\build.bat
 
-rem The script branch is mounted at <workspace>\applications\scripts, so ".."
-rem is already the application directory; do not append "applications" again.
+rem This branch serves two layouts: <workspace>\applications\scripts (app root
+rem is the parent of scripts) and <workspace>\scripts (app root is applications).
 for %%I in ("%~dp0..") do set "APP_ROOT=%%~fI"
+if exist "%APP_ROOT%\CMakeLists.txt" goto :app_root_ready
+if exist "%APP_ROOT%\applications\CMakeLists.txt" set "APP_ROOT=%APP_ROOT%\applications"
+:app_root_ready
 
 if not defined BOARD set "BOARD=rtl87x3g_evb"
 set "PRISTINE="
