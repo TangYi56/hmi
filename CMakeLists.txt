@@ -20,6 +20,34 @@ endif()
 #===========post build===========
 # post build should be called before find_package
 include("${REALTEK_APP_DIR}/cmake/post_build.cmake")
+
+# Keep the MP header version in sync with the tracked VERSION file. post_build
+# hands mp.ini to prepend_header, so generate a copy with the Version field
+# replaced instead of editing the tracked file.
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" _dash_version)
+string(REGEX MATCH "VERSION_MAJOR = ([0-9]+)" _ "${_dash_version}")
+set(_dash_major "${CMAKE_MATCH_1}")
+string(REGEX MATCH "VERSION_MINOR = ([0-9]+)" _ "${_dash_version}")
+set(_dash_minor "${CMAKE_MATCH_1}")
+string(REGEX MATCH "PATCHLEVEL = ([0-9]+)" _ "${_dash_version}")
+set(_dash_patch "${CMAKE_MATCH_1}")
+string(REGEX MATCH "VERSION_TWEAK = ([0-9]+)" _ "${_dash_version}")
+set(_dash_tweak "${CMAKE_MATCH_1}")
+
+foreach(_dash_part major minor patch tweak)
+    if(NOT _dash_${_dash_part} MATCHES "^[0-9]+$" OR _dash_${_dash_part} GREATER 255)
+        message(FATAL_ERROR "VERSION: ${_dash_part} must be an integer in 0-255 (got '${_dash_${_dash_part}}')")
+    endif()
+endforeach()
+message(STATUS "[VERSION] dashboard ${_dash_major}.${_dash_minor}.${_dash_patch}.${_dash_tweak} (from VERSION)")
+
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/mp.ini" _dash_mp_ini)
+string(REGEX REPLACE "\nVersion=[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+"
+    "\nVersion=${_dash_major}.${_dash_minor}.${_dash_patch}.${_dash_tweak}"
+    _dash_mp_ini "${_dash_mp_ini}")
+file(WRITE "${CMAKE_BINARY_DIR}/mp.ini" "${_dash_mp_ini}")
+set(MP_INI "${CMAKE_BINARY_DIR}/mp.ini")
+
 rtk_post_build()
 #===========post build===========
 

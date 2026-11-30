@@ -68,7 +68,15 @@ The firmware version comes from the tracked ``VERSION`` file (currently
 prefixed tag, which this repository does not carry, so every build used to fall
 back to ``0.0.0.0``. Bump ``VERSION`` when releasing, or pass
 ``-DDASHBOARD_GENERATE_VERSION=ON`` to regenerate it from an annotated tag.
-Note that the MP header ``Version`` field still comes from ``mp.ini``.
+
+``VERSION`` is the single source of truth for the release number. At configure
+time it is copied into ``build/mp.ini``, the file post-build hands to
+``prepend_header``, so the tracked ``mp.ini`` stays untouched and any tooling
+that reads the ini sees the same version as the
+``app_MP-v<major>.<minor>.<patch>.<tweak>-...bin`` name. Note that this
+``prepend_header`` build does not write the four-part ``Version`` into the
+512-byte MP header - only ``PartNumber`` and ``OtaVersion`` land there - so the
+ini field matters for merge/production tooling, not for the image header bytes.
 
 Two images land in ``bin/``:
 
