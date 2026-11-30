@@ -4,7 +4,7 @@
     {
       "label": "West Build",
       "type": "shell",
-      "command": "cd $(realpath ${workspaceFolder}) && west build -b rtl87x3g_evb",
+      "command": "cd $(realpath ${workspaceFolder}) && west build -b rtl87x3g_sample",
       "problemMatcher": ["$gcc"],
       "group": {
         "kind": "build",
@@ -14,7 +14,7 @@
     {
       "label": "West Rebuild",
       "type": "shell",
-      "command": "cd $(realpath ${workspaceFolder}) && west build -b rtl87x3g_evb -p",
+      "command": "cd $(realpath ${workspaceFolder}) && west build -b rtl87x3g_sample -p",
       "problemMatcher": ["$gcc"],
       "group": "build"
     },

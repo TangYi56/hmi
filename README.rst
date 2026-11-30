@@ -19,7 +19,7 @@ Layout
   the two OPI PSRAM partitions at 280 MHz.
 * ``flash_map.h`` - the flash partition table (app bank, OTA, user data, FTL).
   It must stay in sync with the Realtek ``mp.ini`` package layout.
-* ``boards/rtl87x3g_evb.overlay`` - console UART, pinctrl groups, LCD node,
+* ``boards/rtl87x3g_sample.overlay`` - console UART, pinctrl groups, LCD node,
   ``gpio-keys`` node.
 * ``port/ui/`` - HoneyGUI porting layer: display controller, input devices,
   OS glue, filesystem, FTL and the GPU/2D accelerator binding.
@@ -39,9 +39,26 @@ Layout
 Building
 ********
 
+The application and SDK are siblings under the West workspace root::
+
+   ws-8773g-dashboard/
+     .west/
+     dashboard/
+     zephyrproject/
+       zephyr/
+       realtek-app/
+       modules/
+
+Run the build from ``dashboard/``. CMake resolves the SDK from the sibling
+``zephyrproject/`` directory; ``-DREALTEK_APP_DIR=<path>`` can override the
+Realtek application SDK location. After moving the application, use a pristine
+build once. The old ``build/`` and ``build_sample/`` directories have been
+preserved as ``build_before_move/`` and ``build_sample_before_move/`` because
+their caches contain the old absolute source paths and cannot be reused as-is.
+
 .. code-block:: console
 
-   west build -b rtl87x3g_evb -p
+   west build -b rtl87x3g_sample -p
 
 ``scripts/build.sh [-p]`` does the same and is what ``.vscode/tasks.json``
 runs. Add ``DRY=1`` to only print the command.
@@ -127,7 +144,7 @@ output is not parked at the end of the buffer. ``gui_log()`` takes a different
 path - it is ``printf`` through ``port/ui/gui_port_os.c`` - so GUI traces and
 ``LOG_*`` traces both end up on the same UART.
 
-The console is ``uart2`` on P2_0 (TX) / P2_1 (RX). ``boards/rtl87x3g_evb.overlay``
+The console is ``uart2`` on P2_0 (TX) / P2_1 (RX). ``boards/rtl87x3g_sample.overlay``
 currently pins it to **115200** while the pin routing is being brought up; the
 board default is 2000000. Change ``current-speed`` there to match your adapter.
 
@@ -213,7 +230,7 @@ Zephyr heap. The GUI frame buffers live in PSRAM, which is why
 Input
 *****
 
-Keys are declared in ``boards/rtl87x3g_evb.overlay`` under ``gpio_keys`` and
+Keys are declared in ``boards/rtl87x3g_sample.overlay`` under ``gpio_keys`` and
 registered by ``port/ui/gui_port_indev.c``. The names there must match the
 ``strcmp`` targets in ``ui_design/src/callbacks/DashboardMain_callbacks.c``.
 

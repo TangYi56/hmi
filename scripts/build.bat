@@ -7,7 +7,7 @@
 
 setlocal
 
-set BOARD=rtl87x3g_evb
+if not defined BOARD set BOARD=rtl87x3g_sample
 set PRISTINE=
 
 if "%1"=="-p" set PRISTINE=-p

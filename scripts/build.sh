@@ -3,20 +3,20 @@
 # build.sh -- build the RTL87X3G application with west build.
 #
 # Aligns with .vscode/tasks.json:
-#   - Normal incremental build: west build -b rtl87x3g_evb
-#   - Force full rebuild: west build -b rtl87x3g_evb -p
+#   - Normal incremental build: west build -b rtl87x3g_sample
+#   - Force full rebuild: west build -b rtl87x3g_sample -p
 #
 # Usage:
 #   scripts/build.sh           # incremental build (default)
 #   scripts/build.sh -p        # full rebuild (pristine)
-#   BOARD=rtl87x3g_evb scripts/build.sh
+#   BOARD=rtl87x3g_sample scripts/build.sh
 #   DRY=1 scripts/build.sh     # print the commands only, do not actually build
 #
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-BOARD="${BOARD:-rtl87x3g_evb}"
+BOARD="${BOARD:-rtl87x3g_sample}"
 PRISTINE=""
 
 # Parse arguments: -p or --pristine triggers a full rebuild

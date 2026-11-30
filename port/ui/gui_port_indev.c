@@ -15,6 +15,7 @@
 #include "gui_api.h"
 #include "trace.h"
 #include "gui_message.h"
+#include "rtk_touch.h"
 #include "key_button_8773g_zephyr.h"
 #include "mfb_api.h"
 
@@ -40,12 +41,9 @@
 
 static const struct device *gpio_keys_dev = DEVICE_DT_GET(GPIO_KEYS_NODE);
 
-/*
- * The touch panel was removed (see boards/rtl87x3g_evb.overlay), so the port
- * always reports "no touch": tp_algo_process() asserts on a NULL pointer, it
- * cannot be left out, and GUI_TOUCH_EVENT_NONE == 0 so a zeroed struct means
- * "finger up" forever.
- */
+/* The default dashboard board intentionally has no touch panel. Use the public
+ * device API so no-device returns a released fallback, and a future modern
+ * board binding can be used without chip/Zephyr-specific application headers. */
 static gui_touch_port_data_t raw_data = {0};
 
 static gui_wheel_port_data_t wheel_port_data = {0};
@@ -94,11 +92,18 @@ static struct k_work_delayable mfb_debounce_work;
 static bool mfb_pressed;
 
 /***touch device***/
-/* Touch panel removed: keep the interface, report "no touch" forever. */
 gui_touch_port_data_t *port_touchpad_get_data()
 {
+    rtk_touch_data_t data = rtk_touch_get_data();
+    raw_data.x_coordinate_start = data.x_start;
+    raw_data.y_coordinate_start = data.y_start;
+    raw_data.timestamp_ms_start = data.timestamp_ms_start;
+    raw_data.x_coordinate = data.x;
+    raw_data.y_coordinate = data.y;
+    raw_data.timestamp_ms = data.timestamp_ms_pressing;
+    raw_data.width = 0;
+    raw_data.event = data.is_press ? GUI_TOUCH_EVENT_DOWN : GUI_TOUCH_EVENT_UP;
     return &raw_data;
-
 }
 
 /***kb device***/
@@ -257,6 +262,14 @@ static struct gui_indev indev =
 extern void gui_indev_info_register(struct gui_indev *info);
 void gui_port_indev_init(void)
 {
+    /* No configured touch is expected on this board. Keep UI/key startup alive. */
+    int touch_ret = rtk_touch_init();
+    if (touch_ret != 0)
+    {
+        gui_log("Touch init unavailable/failed: %d (released fallback)", touch_ret);
+    }
+    uint32_t timeout_ms = rtk_touch_get_timeout_ms();
+    indev.touch_timeout_ms = timeout_ms != 0U ? timeout_ms : 30U;
     gui_indev_info_register(&indev);
 
     DBG_DIRECT("[KEY] gpio_keys device %s, ready %d\n", gpio_keys_dev->name,

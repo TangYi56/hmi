@@ -32,5 +32,5 @@ echo [flash] exe  = %MPCLI%
 echo [flash] port = %PORT%   addr = %ADDR%   baud = %BAUD%
 echo [flash] fw   = %FW%
 
-cd /d "%~dp0..\..\..\..\mpcli_meta_tool_v4.0.0.6_win"
+for %%I in ("%MPCLI%") do cd /d "%%~dpI"
 "%MPCLI%" -c %PORT% -T RTL87X3G -M 5 -p -A %ADDR% -F "%FW%" -b %BAUD% -r -u -d

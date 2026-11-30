@@ -2,13 +2,17 @@
 
 cmake_minimum_required(VERSION 3.20.0)
 
+# The application lives next to zephyrproject, outside the Realtek SDK tree.
+set(REALTEK_APP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../zephyrproject/realtek-app"
+    CACHE PATH "Path to the Realtek application SDK")
+
 #===========version generation===========
-include(${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/version_generate.cmake)
+include("${REALTEK_APP_DIR}/cmake/version_generate.cmake")
 generate_version()
 #===========version generation===========
 #===========post build===========
 # post build should be called before find_package
-include(${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/post_build.cmake)
+include("${REALTEK_APP_DIR}/cmake/post_build.cmake")
 rtk_post_build()
 #===========post build===========
 
@@ -21,6 +25,9 @@ find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(dashboard)
 
 target_link_libraries(app PRIVATE realtek_display_driver_library)
+if(TARGET realtek_device_driver_library)
+    target_link_libraries(app PRIVATE realtek_device_driver_library)
+endif()
 target_link_libraries(app PRIVATE guiLib)
 target_include_directories(guiLib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
