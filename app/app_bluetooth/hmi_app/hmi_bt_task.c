@@ -43,6 +43,7 @@
 #include "remote.h"
 #include "hmi_br_edr_gap_init.h"
 #include "hmi_bt_spp.h"
+#include "hmi_spp_capture.h"
 #ifdef CONFIG_RTK_BR_PROFILE_A2DP
 #include "hmi_bt_a2dp.h"
 #endif
@@ -201,6 +202,7 @@ void bt_task_entry(void *p_param)
         framework_init();
         hmi_br_edr_gap_init();
         hmi_bt_spp_init();
+        hmi_spp_capture_init();
 #ifdef CONFIG_RTK_BR_PROFILE_A2DP
         hmi_bt_a2dp_init();
 #endif
