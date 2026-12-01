@@ -33,6 +33,7 @@ static void port_gui_lcd_update_full(struct gui_dispdev *dc)
 
     (void)rtk_display_submit(display, dc->frame_buf, full_pixels,
                              RTK_DISPLAY_WAIT_FOREVER);
+    (void)rtk_display_wait_complete(display, RTK_DISPLAY_WAIT_FOREVER);
 }
 
 static void gui_dc_lcd_power_on(void)
@@ -104,8 +105,6 @@ void gui_port_dc_init(void)
     dc.screen_height = height;
 
     dc.lcd_update = port_gui_lcd_update_full;
-    dc.lcd_flush = NULL;
-    dc.lcd_prepare = NULL;
     dc.lcd_power_off = gui_dc_lcd_power_off;
     dc.lcd_power_on = gui_dc_lcd_power_on;
     dc.reset_lcd_timer = NULL;
