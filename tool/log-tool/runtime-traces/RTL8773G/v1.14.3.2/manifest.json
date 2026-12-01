@@ -49,12 +49,12 @@
       "sha256": "0dbeda1903307eb2b8d8e9c4aed0723b74b4337de6fe8b0bf1a0eabc09228675"
     },
     "dsp_app": {
-      "file": "dsp_app_image_8773G_V3.0.5.85_SHARE80K-1_SHARE80K-1_SHA-UNKNOW_MP-4f6dc7605e167f0630cdd348605da48a.bin",
-      "sha256": "14ebdb4c4828e9a2e65100625a82a7f0cadcdda8dee8c3480c7cf1f4bec91561"
+      "file": "dsp_app_image_8773G_V3.0.5.85_SHARE80K-1_SHARE80K-1_SHA-UNKNOW_MP-3e9d4acc56462a4cb009e564fe8eef10.bin",
+      "sha256": "100fe16bba5c072c8833ae15da5645ad9d2446bf5f26c7df91043a268b8dc22f"
     },
     "dsp_sys": {
-      "file": "dsp_sys_image_8773G_V3.0.5.85_SHARE80K-1_SHARE80K-1_SHA-UNKNOW_MP-26de8ef36e36f4687ed2895e3ca0ce0f.bin",
-      "sha256": "0133a5d03070351b9e2e8492829a47d843c6aa69ae072d5de371f8b40ec59502"
+      "file": "dsp_sys_image_8773G_V3.0.5.85_SHARE80K-1_SHARE80K-1_SHA-UNKNOW_MP-f2246f0bff43080fa38832e0791592a1.bin",
+      "sha256": "18cbdc530d7e4137c28c9cbed4c8412e5932585523cea77dee84885e71ecc744"
     }
   },
   "files": {
@@ -64,8 +64,8 @@
     "boot_patch0.trace": "f748eb9123bd8c1f2029923a04b83acbfa5040793a6071eb5aa9a869480df973",
     "patch_log.h": "b3b91913e73daef59d383f35cc11c5fa9cb2f5d39b9ab8dfbbc39d403c8b53f1",
     "stack_patch_log.h": "0a1dc983436661e9a6d3dc2afe0b525f74108c4cd8a3eba719590b9e80e2093a",
-    "DSP_APP.trace": "edcb02db6829a4e3c82fb045d5b124c6efc1f651621266398d9722a1cf869ad8",
-    "DSP_SDK_AUDIO.trace": "33662ea46925bb29e37326230385a8f445d8fa47098fc0ed1e024b7d9efe6676",
-    "DSP_SDK_VOICE.trace": "b2a377a5a610ca0b86af62e75a84f8b8e4b2fefce6c5b7eaef1b1888b9f7da7f"
+    "DSP_APP.trace": "cecf31549b40a69dc2f472c3147b2e7a198f5a2c5115876d816385bd79ff33c5",
+    "DSP_SDK_AUDIO.trace": "51e3b4b510bbd3eca77ada28ca31a5edb59df169534485d3d00d54c896f7e1b1",
+    "DSP_SDK_VOICE.trace": "69a468eea1448602fbd8eef19c92f9475e95e524b012c468fcdb04006def3715"
   }
 }
