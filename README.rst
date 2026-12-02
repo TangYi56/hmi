@@ -353,8 +353,9 @@ after ``GUI_INIT_APP_EXPORT`` (level 7) and the linker collects
 ``dashboardEntry.c`` has built the first view. That is what makes it the last
 child of the GUI root, i.e. drawn last and therefore on top, and it stays
 there across view switches because new views are inserted after the current
-one rather than at the tail. Disable it with
-``CONFIG_DASHBOARD_DEBUG_OVERLAY=n``.
+one rather than at the tail. It is switched on by
+``CONFIG_DASHBOARD_DEBUG_OVERLAY=y`` in ``prj.conf``; set that line to ``=n``
+(or delete it) to build without the badge - the Kconfig default is ``n``.
 
 After editing the UI in the designer, rebuild the romfs and flash the resource
 region again (see `Flashing`_); recompiling alone shows the old assets. Note

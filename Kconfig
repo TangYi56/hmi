@@ -51,16 +51,18 @@ config RTK_LOG_BACKEND
 
 config DASHBOARD_DEBUG_OVERLAY
 	bool "Show the FPS / RAM debug badge on the dashboard"
-	default y
+	default n
 	help
-	  Overlay a translucent badge at the top centre of the screen showing
-	  FPS, widget count, RAM and low RAM, in the same spirit as the watch
-	  demo (example/application/screen_410_502: fps_create()).
+	  Overlay a translucent grey badge at the top centre of the screen showing
+	  FPS, widget count, RAM and low RAM, in the same spirit as the watch demo
+	  (example/application/screen_410_502: fps_create()).
 
 	  The badge is implemented in port/ui/app_debug_overlay.c, outside
 	  ui_design/, so re-exporting the project from the HoneyGUI Designer
-	  never removes it. It is a development aid: set this to n for a
-	  production build.
+	  never removes it.
+
+	  It is a development aid and therefore off by default; prj.conf turns it
+	  on. To hide it again, set CONFIG_DASHBOARD_DEBUG_OVERLAY=n there.
 
 endmenu
 

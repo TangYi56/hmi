@@ -33,7 +33,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "gui_api.h"                 /* gui_api_os.h: gui_mem_used(), gui_log() */
-#include "gui_api_color.h"           /* APP_COLOR_BLACK_OPACITY() */
+#include "gui_api_color.h"           /* gui_rgb() */
 #include "gui_obj.h"
 #include "gui_rect.h"
 #include "gui_text.h"
@@ -69,9 +69,18 @@
 /* Longest text one line can hold, including the terminating NUL. */
 #define OVERLAY_LINE_MAX    32
 
-/* Background: black at ~60% alpha, so the white text stays readable on any view
- * without completely hiding the layout underneath. */
-#define OVERLAY_BG_COLOR    APP_COLOR_BLACK_OPACITY(160)
+/* Background: grey, dimmed by the widget opacity below.
+ *
+ * Two traps here:
+ *  - A dark/black fill blends into the dashboard, whose views are drawn on a
+ *    black background (gui_view_set_bg_color(view, gui_rgb(0, 0, 0))), and the
+ *    badge then looks like it has no background at all.
+ *  - The alpha inside gui_color_t is discarded by the A8 mask path
+ *    (gui_geometry_image.c builds fg_color_set as 0xFF000000 | RGB), so a
+ *    translucent colour has to be expressed with gui_rect_set_opacity(), which
+ *    does reach the blitter for both the A8 and the ARGB payload. */
+#define OVERLAY_BG_COLOR    gui_rgb(128, 128, 128)
+#define OVERLAY_BG_OPACITY  150
 
 /* Bitmap font already packed in the dashboard romfs: FONT_SRC_FILESYS resolves
  * it through the VFS mounted by the designer entry. The size passed to
@@ -181,6 +190,7 @@ void app_debug_overlay_show(void)
     {
         return;
     }
+    gui_rect_set_opacity(s_overlay, OVERLAY_BG_OPACITY);
 
     for (int i = 0; i < OVERLAY_LINE_COUNT; i++)
     {
