@@ -17,8 +17,8 @@
 #include "gap_bond_manager.h"
 #include "bt_bond_api.h"
 #include "app_ble_flags.h"
+#include "app_ble_ctrl.h"
 #include "navi_projection_service.h"
-#include "navi_stream_bridge.h"
 #if F_APP_BT_GATT_CLIENT_SUPPORT
 #include "bt_gatt_client.h"
 #endif
@@ -129,6 +129,10 @@ static void app_ble_gap_handle_dev_state_evt(T_GAP_DEV_STATE new_state, uint16_t
         if (new_state.gap_init_state == GAP_INIT_STATE_STACK_READY)
         {
             APP_PRINT_INFO0("app_ble_gap_handle_dev_state_evt: GAP stack ready");
+            /* The controller address is only final once the stack is ready:
+             * refresh the manufacturer payload and the QR-code identity
+             * before the first advertising event goes out. */
+            app_ble_adv_refresh_identity();
             app_ble_adv_start(0);
         }
     }
@@ -156,10 +160,9 @@ app_ble_gap_handle_conn_state_evt(uint8_t conn_id, T_GAP_CONN_STATE new_state, u
                                  disc_cause);
             }
 
-            /* Release the projection session; otherwise it stays ACTIVE and the
-             * next OPEN from the phone is answered with BUSY. */
-            navi_projection_on_disconnect();
-            navi_stream_bridge_on_disconnect();
+            /* Link is gone: the projection engine drops the session and the
+             * carrier forgets the connection handle. Both learn it from the
+             * connection-state fan-out in app_ble_gap_handle_msg(). */
 
             app_ble_adv_start(0);
         }
@@ -322,6 +325,13 @@ void app_ble_gap_handle_msg(T_IO_MSG *p_gap_msg)
     memcpy(&gap_msg, &p_gap_msg->u.param, sizeof(p_gap_msg->u.param));
     ble_mgr_handle_gap_msg(p_gap_msg->subtype, &gap_msg);
     APP_PRINT_TRACE1("app_ble_gap_handle_msg: subtype %d", p_gap_msg->subtype);
+
+    /* Projection subscribers: the navigation engine needs the connection state
+     * to open/close a session, the HMIS carrier needs the connection handle it
+     * notifies on. hmi_dashboard registers both through a callback list; this
+     * board has a single GAP dispatcher, so they are fanned out here. */
+    app_ble_ctrl_handle_gap_msg(p_gap_msg);
+    navi_projection_handle_gap_msg(p_gap_msg);
 
     switch (p_gap_msg->subtype)
     {

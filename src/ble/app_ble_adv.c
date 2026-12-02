@@ -8,6 +8,7 @@
 #include "trace.h"
 #include "stdint.h"
 #include "string.h"
+#include "gap.h"
 #include "ble_ext_adv.h"
 #include "app_ble_adv.h"
 #include "navi_projection_service.h"
@@ -21,37 +22,104 @@
 static uint8_t adv_handle = 0xFF;
 static T_BLE_EXT_ADV_MGR_STATE adv_state = BLE_EXT_ADV_MGR_ADV_DISABLED;
 
+/* Advertised identity, same shape as hmi_dashboard (PRODUCT spec):
+ *   ADV_IND  (31 B, fully used) = flags + 128-bit HMIS UUID + manufacturer data
+ *   SCAN_RSP                    = complete local name + appearance
+ *
+ * The 128-bit HMIS UUID is what the HoneyBox phone app filters on, so the
+ * projection link is only discoverable while it is advertised. The 16-bit
+ * NAVI_SERVICE_UUID the board used to advertise is gone with the FFD0 service:
+ * HoneyProtocol 0x10 now rides on the HMIS private service (0xFFC1/0xFFC2).
+ */
+
+/* HMIS service 484D4953-0000-1000-8000-00805F9B34FB, little-endian. */
+#define APP_ADV_UUID128_HMIS \
+    0xFB, 0x34, 0x9B, 0x5F, 0x80, 0x00, 0x00, 0x80, \
+    0x00, 0x10, 0x00, 0x00, 0x53, 0x49, 0x4D, 0x48
+
+#define APP_ADV_COMPANY_ID_LO    0x5D
+#define APP_ADV_COMPANY_ID_HI    0x00
+
+/* Manufacturer payload (6 B):
+ *   [0] payload version, [1] model (1=RTL8773G 2=RTL8773E 3=RTL8782),
+ *   [2] capabilities (bit0 projection, bit1 bonded, bit2 charging),
+ *   [3] battery %, [4..5] short device id (BD address low 16 bits, LSB first)
+ */
+#define APP_ADV_MODEL_ID         0x01U   /* RTL8773G */
+#define APP_ADV_CAP_PROJECTION   0x01U
+#define APP_ADV_PAYLOAD_IDX      25U     /* 3 (flags) + 18 (uuid) + 4 (mfr hdr) */
+
 static uint8_t scan_rsp_data[] =
 {
+    /* Complete local name: 1 (length) + 1 (type) + 8 (chars) */
+    0x09,
+    GAP_ADTYPE_LOCAL_NAME_COMPLETE,
+    'B', 'L', 'E', '_', 'N', 'A', 'V', 'I',
+
     0x03,
     GAP_ADTYPE_APPEARANCE,
     LO_WORD(GAP_GATT_APPEARANCE_UNKNOWN),
     HI_WORD(GAP_GATT_APPEARANCE_UNKNOWN),
 };
 
+/* This array is full (31 B), so the stack has no room to append the local
+ * name; the name lives in scan_rsp_data. */
 static uint8_t adv_data[] =
 {
+    /* Flags: LE General Discoverable + BR/EDR not supported */
     0x02,
     GAP_ADTYPE_FLAGS,
     GAP_ADTYPE_FLAGS_GENERAL | GAP_ADTYPE_FLAGS_BREDR_NOT_SUPPORTED,
 
-    0x03,
-    GAP_ADTYPE_16BIT_COMPLETE,
-    LO_WORD(NAVI_SERVICE_UUID),
-    HI_WORD(NAVI_SERVICE_UUID),
+    /* Complete 128-bit UUID list: HMIS service */
+    0x11,
+    GAP_ADTYPE_128BIT_COMPLETE,
+    APP_ADV_UUID128_HMIS,
 
+    /* Manufacturer specific data: company id + 6-byte payload */
     0x09,
-    GAP_ADTYPE_LOCAL_NAME_COMPLETE,
-    'B',
-    'L',
-    'E',
-    '_',
-    'N',
-    'A',
-    'V',
-    'I',
+    GAP_ADTYPE_MANUFACTURER_SPECIFIC,
+    APP_ADV_COMPANY_ID_LO, APP_ADV_COMPANY_ID_HI,
+    0x01,                   /* payload version */
+    APP_ADV_MODEL_ID,
+    APP_ADV_CAP_PROJECTION, /* capabilities */
+    0x00,                   /* battery %, filled at runtime */
+    0x00, 0x00,             /* short device id, filled at runtime */
 };
 
+/* Publish the identity the QR code has to carry: fill the short device id in
+ * the manufacturer payload and hand the address to the projection engine,
+ * which builds the HoneyBox URL from it. */
+static void app_ble_adv_set_identity(const uint8_t bd_addr[GAP_BD_ADDR_LEN])
+{
+    if (bd_addr == NULL)
+    {
+        return;
+    }
+
+    /* Short device id: BD address low 16 bits, LSB first. */
+    adv_data[APP_ADV_PAYLOAD_IDX + 4U] = bd_addr[0];
+    adv_data[APP_ADV_PAYLOAD_IDX + 5U] = bd_addr[1];
+
+    navi_projection_on_address_ready(bd_addr);
+}
+
+void app_ble_adv_refresh_identity(void)
+{
+    uint8_t public_addr[GAP_BD_ADDR_LEN] = { 0 };
+
+    /* Before the LE stack is ready this can still read as all-zero; the engine
+     * rejects such an address and the QR page retries later, so re-publishing
+     * once advertising starts is what makes the URL authoritative. */
+    gap_get_param(GAP_PARAM_BD_ADDR, public_addr);
+    app_ble_adv_set_identity(public_addr);
+
+    if (adv_handle != 0xFF)
+    {
+        /* Harmless if the manager keeps a pointer instead of a copy. */
+        (void)ble_ext_adv_mgr_set_adv_data(adv_handle, sizeof(adv_data), adv_data);
+    }
+}
 typedef struct
 {
     uint8_t is_exist;
@@ -127,6 +195,13 @@ void app_ble_adv_init_conn_public(void)
     uint8_t peer_address[6] = { 0, 0, 0, 0, 0, 0 };
     T_GAP_ADV_FILTER_POLICY filter_policy = GAP_ADV_FILTER_ANY;
 
+    uint8_t public_addr[GAP_BD_ADDR_LEN] = { 0 };
+
+    /* The QR code has to name the address the phone will connect to, so the
+     * identity is published before advertising starts. */
+    gap_get_param(GAP_PARAM_BD_ADDR, public_addr);
+    app_ble_adv_set_identity(public_addr);
+
     ble_ext_adv_mgr_init_adv_params(&adv_handle,
                                     adv_event_prop,
                                     adv_interval_min,
@@ -174,6 +249,8 @@ void app_ble_adv_init_conn_random(void)
     }
     APP_PRINT_INFO1("app_ble_adv_init_conn_random: random address %b",
                     TRACE_BDADDR(random_addr.bd_addr));
+
+    app_ble_adv_set_identity(random_addr.bd_addr);
 
     ble_ext_adv_mgr_init_adv_params(&adv_handle,
                                     adv_event_prop,

@@ -16,9 +16,6 @@
 #include "gui_server.h"
 #include "ble_init.h"
 
-
-
-
 int main(void)
 {
 

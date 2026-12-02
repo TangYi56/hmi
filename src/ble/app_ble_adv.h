@@ -35,6 +35,17 @@ void app_ble_adv_init_conn_random(void);
 bool app_ble_adv_start(uint16_t duration_10ms);
 
 /**
+ * @brief (Re)publish the identity the projection QR code and the manufacturer
+ *        payload are built from.
+ *
+ * Reads the public device address, stores its low 16 bits in the manufacturer
+ * payload and hands the whole address to navi_projection_on_address_ready().
+ * Call it once the LE stack reports GAP_INIT_STATE_STACK_READY, then once more
+ * before starting advertising so the payload on air is the final one.
+ */
+void app_ble_adv_refresh_identity(void);
+
+/**
  * @brief Stop the configured advertising set.
  *
  * @param app_cause Application-defined reason reported to the advertising manager.

@@ -4,91 +4,36 @@
  * SPDX-License-Identifier: LicenseRef-Realtek-5-Clause
  */
 
-#ifndef _NAVI_PROJECTION_H_
-#define _NAVI_PROJECTION_H_
+#ifndef _NAVI_PROJECTION_SERVICE_H_
+#define _NAVI_PROJECTION_SERVICE_H_
 
 #ifdef __cplusplus
-extern "C"
-{
+extern "C" {
 #endif
 
-#include "stddef.h"
-#include "stdint.h"
-#include "stdbool.h"
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include "app_msg.h"
+#include "profile_server_ext.h"
 
-/* GATT service and characteristic UUIDs. */
-#define NAVI_SERVICE_UUID      0xFFD0
+#define NAVI_PROTOCOL_VERSION              0x02
+#define NAVI_FEATURE_RAW_ATT_PACKET        0x01
+#define NAVI_FEATURE_FRAME_CRC32           0x02
+#define NAVI_REQUIRED_FEATURES             0x03
 
-#define NAVI_CHAR_CTRL_TX_UUID 0xFFD1 /* Write: app to device. */
-#define NAVI_CHAR_CTRL_RX_UUID 0xFFD2 /* Notify: device to app. */
-#define NAVI_CHAR_DATA_TX_UUID 0xFFD3 /* Write Command: app to device. */
-#define NAVI_CHAR_DATA_RX_UUID 0xFFD4 /* Notify: device to app. */
+#define NAVI_FRAME_SLOTS                   3U
+#define NAVI_MAX_JPEG_SIZE                 (128U * 1024U)
+#define NAVI_GUI_JPEG_HEADER_SIZE          16U
 
-/* L1 control-channel framing. */
-#define NAVI_L1_SYNC        0xAB
-#define NAVI_L1_HEADER_LEN  8 /* sync + control + length + CRC16 + sequence */
+#define NAVI_QR_URL_MAX_LEN                256U
+#define NAVI_QR_URL_BASE                   \
+    "https://github.com/realmcu/HoneyBox/releases/latest/download/HoneyBox.apk"
+/* Product identity embedded in the QR code. hmi_dashboard ships "RTL8773E";
+ * this board is an RTL8773G, so the model byte follows the hardware. */
+#define NAVI_QR_MODEL_ID                   "RTL8773G"
+#define NAVI_QR_SN                         "0529"
 
-#define NAVI_L1_CTRL_DATA   0x00
-#define NAVI_L1_CTRL_ACK    0x10
-#define NAVI_L1_CTRL_ERROR  0x30
-
-#define NAVI_L1_MAX_PAYLOAD 248
-
-/* L2 protocol command and keys. */
-#define NAVI_L2_CMD     0x11
-
-#define NAVI_KEY_OPEN   0x01
-#define NAVI_KEY_ACK    0x02
-#define NAVI_KEY_CLOSE  0x03
-#define NAVI_KEY_ERROR  0x04
-#define NAVI_KEY_FRAME  0x05
-#define NAVI_KEY_CREDIT 0x06
-#define NAVI_KEY_REPORT 0x07
-
-/* command(1) + reserved(1) + key(1) + value length(2) */
-#define NAVI_L2_HEADER_LEN 5
-
-/* OPEN/ACK result codes. */
-#define NAVI_RESULT_OK            0x00
-#define NAVI_RESULT_BUSY          0x01
-#define NAVI_RESULT_UNSUPPORTED   0x02
-#define NAVI_RESULT_DECODER_ERROR 0x03
-#define NAVI_RESULT_LOW_MEMORY    0x04
-
-/* CLOSE reason codes. */
-#define NAVI_CLOSE_NORMAL         0x00
-#define NAVI_CLOSE_USER_CANCEL    0x01
-#define NAVI_CLOSE_CREDIT_TIMEOUT 0x02
-#define NAVI_CLOSE_ENCODE_ERROR   0x03
-
-/* ERROR codes. */
-#define NAVI_ERR_BUFFER_OVERFLOW  0x01
-#define NAVI_ERR_DECODE_FAILED    0x02
-#define NAVI_ERR_TIMEOUT          0x03
-#define NAVI_ERR_UNEXPECTED_FRAME 0x04
-#define NAVI_ERR_CRC_MISMATCH     0x05
-
-/* Protocol v2 capabilities and transfer limits. */
-#define NAVI_PROTOCOL_VERSION       0x02
-#define NAVI_FEATURE_RAW_ATT_PACKET 0x01
-#define NAVI_FEATURE_FRAME_CRC32    0x02
-#define NAVI_REQUIRED_FEATURES      (NAVI_FEATURE_RAW_ATT_PACKET | NAVI_FEATURE_FRAME_CRC32)
-
-/* MTU 247 leaves 244 bytes for one complete FFD3 ATT value. */
-#define NAVI_MAX_PACKET 244
-/* The largest FFD4 REPORT is 104 bytes, which sets the minimum negotiated packet size. */
-#define NAVI_MIN_PACKET             (NAVI_L2_HEADER_LEN + 3 + 6 * NAVI_MAX_GAPS)
-#define NAVI_FRAME_HEADER_LEN       8
-#define NAVI_FRAME_FIRST_HEADER_LEN 12
-#define NAVI_MAX_PACKET_DATA        (NAVI_MAX_PACKET - NAVI_FRAME_HEADER_LEN)
-#define NAVI_MAX_FIRST_PACKET_DATA  (NAVI_MAX_PACKET - NAVI_FRAME_FIRST_HEADER_LEN)
-#define NAVI_FRAME_SLOTS            3
-#define NAVI_MAX_JPEG_SIZE          (128 * 1024)
-#define NAVI_SESSION_TIMEOUT_MS     10000
-
-/* Session and frame-buffer types. */
-
-/** Navigation projection session state. */
 typedef enum
 {
     NAVI_STATE_IDLE = 0,
@@ -96,182 +41,76 @@ typedef enum
     NAVI_STATE_ACTIVE
 } navi_state_t;
 
-/** Negotiated parameters from the OPEN request. */
-typedef struct
-{
-    uint16_t width;
-    uint16_t height;
-    uint8_t fps;
-    uint8_t quality;
-    uint8_t flow_ctrl_enable;
-    uint8_t protocol_version;
-    uint8_t features;
-    uint16_t max_packet;
-} navi_open_params_t;
-
-/** Missing frame byte range in the half-open interval [gap_start, gap_end). */
-typedef struct
-{
-    uint32_t gap_start;
-    uint32_t gap_end;
-} navi_gap_t;
-
-#define NAVI_MAX_GAPS 16
-
-typedef enum
-{
-    NAVI_SLOT_FREE = 0,
-    NAVI_SLOT_RECEIVING,
-    NAVI_SLOT_READY,
-    NAVI_SLOT_USE
-} navi_slot_state_t;
-
-/** One slot in the latest-frame-wins triple buffer shared with the GUI task. */
-typedef struct
-{
-    uint16_t frame_seq;
-    uint32_t total_len;
-    uint32_t received_bytes;
-    uint32_t expected_crc32;
-    bool crc32_received;
-    uint8_t *jpeg_buffer;
-    uint8_t *chunk_bitmap;
-    uint16_t credits_consumed;
-    uint16_t pending_retx_credits;
-    bool complete;
-    bool terminal_seen;
-    bool gui_claimed;
-    volatile navi_slot_state_t state;
-} navi_frame_slot_t;
-
-/**
- * @brief Receive a complete, validated JPEG frame.
- *
- * @param p_jpeg JPEG payload without the HoneyGUI wrapper.
- * @param jpeg_len JPEG payload length in bytes.
- * @param frame_seq Protocol frame sequence number.
- */
-typedef void (*navi_frame_ready_cb_t)(const uint8_t *p_jpeg, uint32_t jpeg_len, uint16_t frame_seq);
-
-/**
- * @brief Install a wrapped JPEG source from the GUI task.
- *
- * @param p_gui_src HoneyGUI image header followed by the JPEG payload.
- * @param jpeg_len JPEG payload length in bytes.
- * @param frame_seq Protocol frame sequence number.
- * @return true if the GUI accepted the source and owns it until the next accepted frame.
- */
+/** Deprecated: frames are now published to the stream transport, not decoded
+ *  through this callback. Kept for source compatibility; never invoked. */
 typedef bool (*navi_gui_frame_cb_t)(const uint8_t *p_gui_src,
                                     uint32_t jpeg_len,
                                     uint16_t frame_seq);
 
-/* QR-code download URL helpers. */
+/** Called when a session reset requires the GUI to restore the QR page. */
+typedef void (*navi_gui_reset_cb_t)(void);
 
-/** Base URL of the HoneyBox Android download page. */
-#define NAVI_QR_URL_BASE    "https://github.com/realmcu/HoneyBox/releases/latest/download/HoneyBox.apk"
+/** Called after the controller has finalized its public address. */
+typedef void (*navi_qr_ready_cb_t)(void);
 
-/** Model identifier embedded in the QR-code URL. */
-#define NAVI_QR_MODEL_ID    "RTL8773G"
+/** Called on the GUI task once per session when the first frame has been
+ *  published to the transport, so the QR page can be hidden. */
+typedef void (*navi_gui_stream_active_cb_t)(void);
 
-/** Serial-number field embedded in the QR-code URL. */
-#define NAVI_QR_SN          "0529"
+/** Outbound L1 frame sink. Installed by the L0 carrier that owns the BLE link
+ *  (HoneyProtocol 2.2: the HMIS private service, notify 0xFFC2). */
+typedef void (*navi_carrier_tx_t)(const uint8_t *data, uint16_t len);
 
-/** Minimum buffer size (bytes) for navi_projection_build_qr_url(), including the NUL terminator. */
-#define NAVI_QR_URL_MAX_LEN 256
+/** Initialise the session engine without registering any GATT service of its
+ *  own: L1/L2 ride on the HMIS private service, so only the gap callback and
+ *  the poll timer are needed here (QR helpers and stream transport hooks are
+ *  installed by the UI layer as before). */
+void navi_projection_core_init(void);
 
-/** Placeholder BLE address used on simulator hosts (_WIN32 / __linux__), percent-encoded colons. */
-#define NAVI_QR_ADDR_SIM    "42%3A18%3A3F%3A91%3A72%3A44"
+/** Bind / unbind the outbound L1 carrier. */
+void navi_projection_set_carrier(navi_carrier_tx_t tx);
 
-/**
- * @brief Build the HoneyBox download QR-code URL for this device.
- *
- * Produces a canonical URL of the form:
- * @verbatim
- *   https://github.com/realmcu/HoneyBox/releases/latest/download/HoneyBox.apk
- *   ?modelid=RTL8773G&sn=0529&addr=AA%3ABB%3ACC%3ADD%3AEE%3AFF
- * @endverbatim
- *
- * Colon separators in the BLE address are percent-encoded as %3A so the URL
- * is valid without additional quoting in all QR-code contexts.  Address bytes
- * are ordered most-significant first (standard display order).
- *
- * On simulator hosts (_WIN32 / __linux__) the address field is replaced by
- * the compile-time placeholder #NAVI_QR_ADDR_SIM.
- *
- * Example:
- * @code
- *     char url[NAVI_QR_URL_MAX_LEN];
- *     navi_projection_build_qr_url(url, sizeof(url));
- *     gui_qbcode_config(qrcode, (uint8_t *)url, strlen(url), 3);
- * @endcode
- *
- * @param[out] buf  Caller-supplied buffer that receives the null-terminated URL.
- *                  Must be at least #NAVI_QR_URL_MAX_LEN bytes to avoid truncation.
- * @param[in]  len  Size of @p buf in bytes.
- *
- * @return Number of characters that would have been written excluding the NUL
- *         terminator, following the snprintf convention.  A return value >= @p len
- *         indicates truncation.
- */
-int navi_projection_build_qr_url(char *buf, size_t len);
+/** Feed raw bytes received from the carrier into the L1 reassembler. */
+void navi_projection_feed_l1(const uint8_t *data, uint16_t len);
 
-/* Public API. */
+void navi_projection_set_gui_callbacks(navi_gui_frame_cb_t frame_cb,
+                                       navi_gui_reset_cb_t reset_cb,
+                                       navi_qr_ready_cb_t qr_ready_cb);
+void navi_projection_gui_attached(void);
+void navi_projection_gui_detached(void);
 
 /**
- * @brief Initialize and register the navigation projection GATT service.
+ * @brief Bind the single-producer/single-consumer stream transport that
+ *        completed JPEG frames are published into.
  *
- * @param service_cb Generic extended-server callback, or NULL if it is not needed.
- * @param frame_cb Callback for complete JPEG frames, or NULL to disable it.
- * @return Registered service ID, or 0xFF if registration fails.
+ * The handle is an ::stp_transport_t (declared void here to keep this BLE
+ * header free of the GUI-widget dependency). Received frames are reassembled
+ * directly into transport buffers (zero-copy) and committed on completion;
+ * the gui_stream widget consumes and decodes them on the GUI task. Pass NULL
+ * to detach. Must be called before streaming starts.
  */
-uint8_t navi_projection_init(void *service_cb, navi_frame_ready_cb_t frame_cb);
+void navi_projection_set_transport(void *transport);
 
-/**
- * @brief Get the current projection session state.
- *
- * @return Current session state.
- */
+/** Register the GUI-task callback fired once when streaming becomes active. */
+void navi_projection_set_stream_active_cb(navi_gui_stream_active_cb_t active_cb);
+
+/** BT-task hooks used by the existing GAP/task integration. */
+void navi_projection_handle_gap_msg(T_IO_MSG *p_gap_msg);
+void navi_projection_process(void);
+void navi_projection_on_address_ready(const uint8_t address[6]);
+
 navi_state_t navi_projection_get_state(void);
+T_SERVER_ID navi_projection_get_service_id(void);
 
-/**
- * @brief Close the current session and release its frame slots.
- *
- * An active session is notified with a timeout error before local state is reset.
- */
-void navi_projection_close(void);
+/** Validate an 8-bit baseline JPEG and require SOF dimensions to match OPEN. */
+bool navi_projection_validate_jpeg(const uint8_t *jpeg, uint32_t len,
+                                   uint16_t expected_w, uint16_t expected_h);
 
-/**
- * @brief Drop the session after the link has been lost.
- *
- * Unlike navi_projection_close(), this does not try to notify the peer - the
- * connection is gone, so sending would use a stale connection handle. Call it
- * from the GAP disconnection handler; without it the state stays ACTIVE and the
- * next OPEN is answered with BUSY.
- */
-void navi_projection_on_disconnect(void);
-
-/**
- * @brief Get the registered GATT service ID.
- *
- * @return Registered service ID, or 0xFF before successful initialization.
- */
-uint8_t navi_projection_get_service_id(void);
-
-/**
- * @brief Set the callback for validated JPEG payloads.
- *
- * @param frame_cb New callback, or NULL to disable it.
- */
-void navi_projection_set_frame_cb(navi_frame_ready_cb_t frame_cb);
-
-/**
- * @brief Set the GUI-task callback that installs a wrapped JPEG source.
- *
- * @param frame_cb New callback, or NULL to reject queued GUI frames.
- */
-void navi_projection_set_gui_frame_cb(navi_gui_frame_cb_t frame_cb);
+/** Build the exact HoneyBox URL using the finalized public address in [5]..[0] order. */
+int navi_projection_build_qr_url(char *buf, size_t len);
 
 #ifdef __cplusplus
 }
 #endif
-#endif /* _NAVI_PROJECTION_H_ */
+
+#endif /* _NAVI_PROJECTION_SERVICE_H_ */

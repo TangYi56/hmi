@@ -36,7 +36,6 @@
 #include "app_ble_service.h"
 #include "ble_task.h"
 #include "ble_init.h"
-#include "navi_stream_bridge.h"
 
 void app_ble_init(void)
 {
@@ -46,9 +45,6 @@ void app_ble_init(void)
 
     app_ble_gap_init();
     app_ble_service_init();
-
-    /* Attach the frame consumer before the first frame can arrive. */
-    navi_stream_bridge_init();
 
     ble_task_init();
 

@@ -6,6 +6,7 @@
 
 #include "app_ble_service.h"
 #include "app_ble_flags.h"
+#include "app_ble_ctrl.h"
 #include "navi_projection_service.h"
 #include "bt_gatt_svc.h"
 #include "gap_conn_le.h"
@@ -14,7 +15,6 @@
 
 T_SERVER_ID simp_srv_id;
 T_SERVER_ID bas_srv_id;
-static T_SERVER_ID navi_srv_id;
 
 T_APP_RESULT app_ble_service_callback(T_SERVER_ID service_id, void *p_data)
 {
@@ -82,67 +82,67 @@ T_APP_RESULT app_ble_service_callback(T_SERVER_ID service_id, void *p_data)
         switch (p_simp_cb_data->msg_type)
         {
         case SERVICE_CALLBACK_TYPE_INDIFICATION_NOTIFICATION:
-        {
-            switch (p_simp_cb_data->msg_data.notification_indification_index)
             {
-            case SIMP_NOTIFY_INDICATE_V3_ENABLE:
-                APP_PRINT_INFO0("app_ble_service_callback: SIMP_NOTIFY_INDICATE_V3_ENABLE");
-                break;
+                switch (p_simp_cb_data->msg_data.notification_indification_index)
+                {
+                case SIMP_NOTIFY_INDICATE_V3_ENABLE:
+                    APP_PRINT_INFO0("app_ble_service_callback: SIMP_NOTIFY_INDICATE_V3_ENABLE");
+                    break;
 
-            case SIMP_NOTIFY_INDICATE_V3_DISABLE:
-                APP_PRINT_INFO0("app_ble_service_callback: SIMP_NOTIFY_INDICATE_V3_DISABLE");
-                break;
-            case SIMP_NOTIFY_INDICATE_V4_ENABLE:
-                APP_PRINT_INFO0("app_ble_service_callback: SIMP_NOTIFY_INDICATE_V4_ENABLE");
-                break;
-            case SIMP_NOTIFY_INDICATE_V4_DISABLE:
-                APP_PRINT_INFO0("app_ble_service_callback: SIMP_NOTIFY_INDICATE_V4_DISABLE");
-                break;
-            default:
-                break;
-            }
-        }
-        break;
-
-        case SERVICE_CALLBACK_TYPE_READ_CHAR_VALUE:
-        {
-            if (p_simp_cb_data->msg_data.read_value_index == SIMP_READ_V1)
-            {
-                uint8_t value[2] = { 0x01, 0x02 };
-                APP_PRINT_INFO0("app_ble_service_callback: SIMP_READ_V1");
-                simp_ble_service_set_parameter(
-                    SIMPLE_BLE_SERVICE_PARAM_V1_READ_CHAR_VAL, 2, &value);
-            }
-        }
-        break;
-        case SERVICE_CALLBACK_TYPE_WRITE_CHAR_VALUE:
-        {
-            switch (p_simp_cb_data->msg_data.write.opcode)
-            {
-            case SIMP_WRITE_V2:
-            {
-                APP_PRINT_INFO2("app_ble_service_callback: SIMP_WRITE_V2 write type %d, len %d",
-                                p_simp_cb_data->msg_data.write.write_type,
-                                p_simp_cb_data->msg_data.write.len);
-
-                simp_ble_service_send_v3_notify(p_simp_cb_data->conn_handle,
-                                                p_simp_cb_data->cid,
-                                                service_id,
-                                                p_simp_cb_data->msg_data.write.p_value,
-                                                p_simp_cb_data->msg_data.write.len);
-
-                simp_ble_service_send_v4_indicate(p_simp_cb_data->conn_handle,
-                                                  p_simp_cb_data->cid,
-                                                  service_id,
-                                                  p_simp_cb_data->msg_data.write.p_value,
-                                                  p_simp_cb_data->msg_data.write.len);
+                case SIMP_NOTIFY_INDICATE_V3_DISABLE:
+                    APP_PRINT_INFO0("app_ble_service_callback: SIMP_NOTIFY_INDICATE_V3_DISABLE");
+                    break;
+                case SIMP_NOTIFY_INDICATE_V4_ENABLE:
+                    APP_PRINT_INFO0("app_ble_service_callback: SIMP_NOTIFY_INDICATE_V4_ENABLE");
+                    break;
+                case SIMP_NOTIFY_INDICATE_V4_DISABLE:
+                    APP_PRINT_INFO0("app_ble_service_callback: SIMP_NOTIFY_INDICATE_V4_DISABLE");
+                    break;
+                default:
+                    break;
+                }
             }
             break;
-            default:
-                break;
+
+        case SERVICE_CALLBACK_TYPE_READ_CHAR_VALUE:
+            {
+                if (p_simp_cb_data->msg_data.read_value_index == SIMP_READ_V1)
+                {
+                    uint8_t value[2] = { 0x01, 0x02 };
+                    APP_PRINT_INFO0("app_ble_service_callback: SIMP_READ_V1");
+                    simp_ble_service_set_parameter(
+                        SIMPLE_BLE_SERVICE_PARAM_V1_READ_CHAR_VAL, 2, &value);
+                }
             }
-        }
-        break;
+            break;
+        case SERVICE_CALLBACK_TYPE_WRITE_CHAR_VALUE:
+            {
+                switch (p_simp_cb_data->msg_data.write.opcode)
+                {
+                case SIMP_WRITE_V2:
+                    {
+                        APP_PRINT_INFO2("app_ble_service_callback: SIMP_WRITE_V2 write type %d, len %d",
+                                        p_simp_cb_data->msg_data.write.write_type,
+                                        p_simp_cb_data->msg_data.write.len);
+
+                        simp_ble_service_send_v3_notify(p_simp_cb_data->conn_handle,
+                                                        p_simp_cb_data->cid,
+                                                        service_id,
+                                                        p_simp_cb_data->msg_data.write.p_value,
+                                                        p_simp_cb_data->msg_data.write.len);
+
+                        simp_ble_service_send_v4_indicate(p_simp_cb_data->conn_handle,
+                                                          p_simp_cb_data->cid,
+                                                          service_id,
+                                                          p_simp_cb_data->msg_data.write.p_value,
+                                                          p_simp_cb_data->msg_data.write.len);
+                    }
+                    break;
+                default:
+                    break;
+                }
+            }
+            break;
 
         default:
             break;
@@ -154,33 +154,33 @@ T_APP_RESULT app_ble_service_callback(T_SERVER_ID service_id, void *p_data)
         switch (p_bas_cb_data->msg_type)
         {
         case SERVICE_CALLBACK_TYPE_INDIFICATION_NOTIFICATION:
-        {
-            switch (p_bas_cb_data->msg_data.notification_indification_index)
             {
-            case BAS_NOTIFY_BATTERY_LEVEL_ENABLE:
-                APP_PRINT_INFO0("app_ble_service_callback: BAS_NOTIFY_BATTERY_LEVEL_ENABLE");
-                break;
+                switch (p_bas_cb_data->msg_data.notification_indification_index)
+                {
+                case BAS_NOTIFY_BATTERY_LEVEL_ENABLE:
+                    APP_PRINT_INFO0("app_ble_service_callback: BAS_NOTIFY_BATTERY_LEVEL_ENABLE");
+                    break;
 
-            case BAS_NOTIFY_BATTERY_LEVEL_DISABLE:
-                APP_PRINT_INFO0("app_ble_service_callback: BAS_NOTIFY_BATTERY_LEVEL_DISABLE");
-                break;
-            default:
-                break;
+                case BAS_NOTIFY_BATTERY_LEVEL_DISABLE:
+                    APP_PRINT_INFO0("app_ble_service_callback: BAS_NOTIFY_BATTERY_LEVEL_DISABLE");
+                    break;
+                default:
+                    break;
+                }
             }
-        }
-        break;
+            break;
 
         case SERVICE_CALLBACK_TYPE_READ_CHAR_VALUE:
-        {
-            if (p_bas_cb_data->msg_data.read_value_index == BAS_READ_BATTERY_LEVEL)
             {
-                uint8_t battery_level = 90;
-                APP_PRINT_INFO1("app_ble_service_callback: BAS_READ_BATTERY_LEVEL %d",
-                                battery_level);
-                bas_set_parameter(BAS_PARAM_BATTERY_LEVEL, 1, &battery_level);
+                if (p_bas_cb_data->msg_data.read_value_index == BAS_READ_BATTERY_LEVEL)
+                {
+                    uint8_t battery_level = 90;
+                    APP_PRINT_INFO1("app_ble_service_callback: BAS_READ_BATTERY_LEVEL %d",
+                                    battery_level);
+                    bas_set_parameter(BAS_PARAM_BATTERY_LEVEL, 1, &battery_level);
+                }
             }
-        }
-        break;
+            break;
 
         default:
             break;
@@ -210,5 +210,12 @@ void app_ble_service_init(void)
 
     simp_srv_id = simp_ble_service_add_service(app_ble_service_callback);
     bas_srv_id = bas_add_service(app_ble_service_callback);
-    navi_srv_id = navi_projection_init(app_ble_service_callback, NULL);
+
+    /* Navigation projection: HoneyProtocol L1/L2 ride on the HMIS private
+     * service, which is why the engine registers no GATT table of its own.
+     * app_ble_ctrl_init() adds 0xFFC1/0xFFC2/0xFFC3 and installs the L1
+     * transmit carrier; navi_projection_core_init() starts the session engine
+     * and its housekeeping thread. */
+    app_ble_ctrl_init();
+    navi_projection_core_init();
 }

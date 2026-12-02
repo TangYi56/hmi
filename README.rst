@@ -8,8 +8,9 @@ status bar.
 
 The UI is not hand-written C. It is a HoneyGUI Visual Designer project kept in
 ``ui_design/`` and exported to C sources that the application compiles in. The
-BLE layer adds a custom navigation-projection service so a phone can stream
-JPEG map frames to the panel.
+BLE layer carries a phone-side navigation projection (HoneyProtocol over the
+HMIS private service) that streams JPEG map frames into a HoneyGUI
+``gui_stream`` widget.
 
 Layout
 ******
@@ -27,8 +28,9 @@ Layout
   at configure time while ``component/FlashDB`` is absent.
 * ``port/posix/`` - posix-device port. Skipped at configure time while
   ``component/posix`` is absent.
-* ``src/ble/`` - GAP / advertising / GATT services, the navigation-projection
-  service and the BLE event thread.
+* ``src/ble/`` - GAP / advertising / GATT services, the HMIS private service
+  that carries the projection stream, the projection session engine and the BLE
+  event thread.
 * ``ui_design/`` - the designer project: ``ui/`` HML sources, ``assets/``, the
   exported ``src/`` tree and the romfs it builds. This is a **separate git
   repository**, see `UI workflow`_.
@@ -272,28 +274,42 @@ another pad.
 Bluetooth services
 ******************
 
-The device advertises as ``BLE_NAVI`` and registers:
+The device advertises as ``BLE_NAVI``. The 31-byte advertising payload is
+fully used by the 128-bit HMIS UUID and a 6-byte manufacturer payload (model,
+capabilities, battery, short device id); the local name and appearance live in
+the scan response. The advertised HMIS UUID is what the HoneyBox companion app
+filters on, so the projection link is only discoverable while it is on air.
+
+Registered services:
 
 * DIS and BAS plus the generic simple-BLE service, from
   ``subsys/bluetooth/gatt_profile`` inside ``realtek-app``.
-* A custom navigation-projection service, UUID ``0xFFD0``, with four
-  characteristics: ``0xFFD1`` control write, ``0xFFD2`` control notify,
-  ``0xFFD3`` data write-without-response, ``0xFFD4`` data notify.
+* The HMIS private service (``hmi_ctrl_service.c``), a 128-bit vendor service
+  ``484D4953-0000-1000-8000-00805F9B34FB`` with ``0xFFC1`` write (phone to
+  device), ``0xFFC2`` notify (device to phone) and ``0xFFC3`` read (status).
 
-The projection protocol is two layers: L1 frames (sync ``0xAB``, control,
-length, CRC16, sequence) and L2 commands (``OPEN`` / ``ACK`` / ``CLOSE`` /
-``ERROR`` / ``FRAME`` / ``CREDIT`` / ``REPORT``). A session negotiates geometry,
-fps, quality and MTU in ``OPEN``, then streams JPEG frames up to 128 KB into a
-triple buffer that the GUI reads latest-frame-wins. See
-``src/ble/navi_projection_service.h`` for the full constant list and
-``NAVI_QR_URL_BASE`` for the companion-app QR link.
+The projection is carried over those two characteristics - the engine owns no
+GATT table of its own. ``app_ble_ctrl.c`` binds the engine's L1 transmit hook to
+``0xFFC2`` notifications and feeds every ``0xFFC1`` write back into the L1
+reassembler. Two protocol layers ride on top:
 
-.. note::
+* L1 frames: sync ``0xAB``, control byte, length, CRC16, sequence, up to 248
+  payload bytes.
+* L2: ``0x11`` session commands (``OPEN`` / ``ACK`` / ``CLOSE`` / ``ERROR`` /
+  ``CREDIT`` / ``REPORT``) and ``0x10`` file transfer (one JPEG per file:
+  ``BEGIN`` / ``DATA`` / ``END`` / ``ABORT``).
 
-   ``src/ble/`` is compiled but not started yet: ``ble_task_init()`` has no
-   caller, and ``navi_projection_init()`` is registering with a ``NULL`` frame
-   callback. Call ``ble_task_init()`` after ``app_system_lower_init()`` and pass
-   a real ``navi_frame_ready_cb_t`` to get frames on the panel.
+Received frames are reassembled **straight into a stream-transport buffer**
+(zero copy) and committed to the ``gui_stream`` widget, which decodes them on
+the GUI task; a validated frame is checked for JPEG structure, geometry
+consistency and decoder heap budget before it is committed. Frames larger than
+one transport buffer are refused by the session. The QR code on the
+``carplay_view`` page encodes the HoneyBox URL built from the public device
+address (``navi_projection_build_qr_url()``); it is shown on a long press of the
+Menu key and replaced by the live map as soon as the first frame is on screen.
+
+See ``src/ble/navi_projection_service.h`` for the full constant list, the
+session API and ``NAVI_QR_URL_BASE``.
 
 UI workflow
 ***********
@@ -313,6 +329,32 @@ The generated tree is:
 * ``src/callbacks/`` - widget event handlers.
 * ``src/user/`` - application logic: data refresh, media card, stream
   transport, shell command.
+
+Because an export rewrites everything under ``ui_design/src``, code that must
+survive a re-export has only two safe homes:
+
+* the ``@protected`` blocks inside generated files (``dashboardEntry.c``:
+  ``entry_includes`` / ``app_init_pre`` / ``app_init_post``;
+  ``DashboardMain_callbacks.c``: ``custom_functions``). The exporter keeps
+  their contents, so they are the place for a one-line hook, not for whole
+  features.
+* everything outside ``ui_design/``. The application CMakeLists globs
+  ``port/ui/*.c`` and ``src/**/*.c``, so a new file there is compiled without
+  touching a single generated file. ``ui_design/src/user/`` is labelled
+  "generated once only, feel free to modify" by the designer, but it still
+  belongs to the designer's tree.
+
+``port/ui/app_debug_overlay.c`` is the worked example (FPS / widget count /
+RAM / low RAM badge at the top centre of the screen, the same one the 410x502
+watch demo has in ``app_main_watch.c``). It registers itself with
+``GUI_APP_INIT_EXPORT(app_debug_overlay_init, "8")``: level 8 is the section
+after ``GUI_INIT_APP_EXPORT`` (level 7) and the linker collects
+``.honeygui$init*`` with ``SORT_BY_NAME``, so the badge is created after
+``dashboardEntry.c`` has built the first view. That is what makes it the last
+child of the GUI root, i.e. drawn last and therefore on top, and it stays
+there across view switches because new views are inserted after the current
+one rather than at the tail. Disable it with
+``CONFIG_DASHBOARD_DEBUG_OVERLAY=n``.
 
 After editing the UI in the designer, rebuild the romfs and flash the resource
 region again (see `Flashing`_); recompiling alone shows the old assets. Note

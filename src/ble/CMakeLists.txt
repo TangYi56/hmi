@@ -3,8 +3,9 @@
 #
 # SPDX-License-Identifier: LicenseRef-Realtek-5-Clause
 #
-# BLE application layer: GAP / ADV / GATT service / task plus the navigation
-# projection custom service.
+# BLE application layer: GAP / ADV / GATT service / task plus the HMIS private
+# service that carries the navigation projection (HoneyProtocol L1/L2) and the
+# projection session engine itself.
 #
 # Depends on the gatt_profile shipped with the realtek-app repository (outside this
 # project, provided through the Zephyr module mechanism):

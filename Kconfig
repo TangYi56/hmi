@@ -49,6 +49,19 @@ config RTK_LOG_BACKEND
 	  (CONFIG_CONSOLE=y + CONFIG_LOG_BACKEND_UART=y); printf() then falls
 	  back to the default console path.
 
+config DASHBOARD_DEBUG_OVERLAY
+	bool "Show the FPS / RAM debug badge on the dashboard"
+	default y
+	help
+	  Overlay a translucent badge at the top centre of the screen showing
+	  FPS, widget count, RAM and low RAM, in the same spirit as the watch
+	  demo (example/application/screen_410_502: fps_create()).
+
+	  The badge is implemented in port/ui/app_debug_overlay.c, outside
+	  ui_design/, so re-exporting the project from the HoneyGUI Designer
+	  never removes it. It is a development aid: set this to n for a
+	  production build.
+
 endmenu
 
 menu "Zephyr Kernel"
