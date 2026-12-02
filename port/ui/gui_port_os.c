@@ -141,8 +141,8 @@ static struct gui_os_api os_api =
     .mem_threshold_size = 10 * 1024,
 
     /*enable this if use printf*/
-    .log = (log_func_t)printf,
-    // .log = port_log,
+    // .log = (log_func_t)printf,
+    .log = port_log,
 };
 
 void gui_port_os_add_exe_to_gui_task()
