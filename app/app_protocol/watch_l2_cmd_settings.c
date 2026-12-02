@@ -7,21 +7,62 @@
 #include "app_event_defs.h"
 #include <gap.h>
 
+#include "app_ota.h"
+#include "patch_header_check.h"
+
+/* One record from app_ota_get_img_version(): 2 bytes image id + 8 bytes
+ * T_VERSION_FORMAT on RTL87X3G. */
+#define IMG_VERSION_REC_LEN     10
+#define IMG_VERSION_MAX_RECS    18
+
+/* Version of the image the device runs, read back from its header instead of
+ * being baked in at compile time, so it always describes what was flashed. */
+static uint64_t running_image_version(void)
+{
+    uint8_t buf[1 + IMG_VERSION_REC_LEN * IMG_VERSION_MAX_RECS] = {0};
+    uint64_t version = 0;
+
+    app_ota_get_img_version(buf, 0);     /* 0: active bank */
+    uint8_t num = buf[0];
+    if (num > IMG_VERSION_MAX_RECS)
+    {
+        num = IMG_VERSION_MAX_RECS;
+    }
+    for (uint8_t i = 0; i < num; i++)
+    {
+        const uint8_t *rec = &buf[1 + i * IMG_VERSION_REC_LEN];
+        uint16_t img_id = (uint16_t)(rec[0] | (rec[1] << 8));
+        if (img_id == (uint16_t)IMG_MCUAPP)
+        {
+            memcpy(&version, &rec[2], sizeof(version));
+            break;
+        }
+    }
+    return version;
+}
+
 static void send_device_info(void)
 {
+    uint64_t ver = running_image_version();
     uint8_t rsp[] =
     {
         WATCH_L2_CMD_SETTINGS, 0x00u, WATCH_L2_DEVICE_INFO, 0x00u, 0x12u,
         0x02u,             /* read response */
         0x00u, 0x01u,      /* model */
-        0x01u, 0x02u, 0x03u, /* firmware 1.2.3 */
-        0x00u, 0x64u,      /* build 100 */
+        0x00u, 0x00u, 0x00u, /* firmware major.minor.revision */
+        0x00u, 0x00u,      /* build */
         0x01u,             /* protocol version */
         0x01u,             /* hardware version */
         0x01u,             /* platform */
         0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, /* MAC */
         0x00u,             /* serial length */
     };
+    uint32_t build = (uint32_t)(ver & 0xffffffffu);
+    rsp[8]  = (uint8_t)((ver >> 56) & 0xffu);   /* major */
+    rsp[9]  = (uint8_t)((ver >> 48) & 0xffu);   /* minor */
+    rsp[10] = (uint8_t)((ver >> 32) & 0xffu);   /* revision */
+    rsp[11] = (uint8_t)((build >> 8) & 0xffu);  /* build, high byte */
+    rsp[12] = (uint8_t)(build & 0xffu);         /* build, low byte */
     uint8_t bd_addr[6] = {0};
     if (gap_get_param(GAP_PARAM_BD_ADDR, bd_addr) == GAP_CAUSE_SUCCESS)
     {
