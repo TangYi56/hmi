@@ -28,8 +28,9 @@ generate_version()
 #===========version generation===========
 #===========post build===========
 # post build should be called before find_package
-include(${REALTEK_APP_ROOT}/cmake/post_build.cmake)
-rtk_post_build()
+# cmake/app_post_build.cmake wraps the SDK helper and adds the project steps
+include(${HMI_APP_ROOT}/cmake/app_post_build.cmake)
+app_post_build()
 #===========post build===========
 
 # FlashDB is pulled in as a West project, and its module.yml declares kconfig-ext: True,
