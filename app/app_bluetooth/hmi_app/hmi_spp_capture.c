@@ -11,6 +11,7 @@
 #include "app_event.h"
 #include "app_event_defs.h"
 #include "patch_header_check.h"
+#include "img_ctrl_ext.h"
 #include "trace.h"
 #include "audio_probe.h"
 #include "hmi_bt_spp.h"

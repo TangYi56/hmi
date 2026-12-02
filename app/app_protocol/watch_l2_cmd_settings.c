@@ -6,9 +6,11 @@
 #include "app_event.h"
 #include "app_event_defs.h"
 #include <gap.h>
+#include <string.h>
 
 #include "app_ota.h"
 #include "patch_header_check.h"
+#include "ota_ext.h"
 
 /* One record from app_ota_get_img_version(): 2 bytes image id + 8 bytes
  * T_VERSION_FORMAT on RTL87X3G. */

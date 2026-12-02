@@ -41,6 +41,15 @@ set(ZEPHYR_FLASHDB_KCONFIG ${CMAKE_CURRENT_SOURCE_DIR}/port/flashdb/Kconfig)
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(deskmate)
 
+# The Vcare HR archive is a prebuilt object file using a 2-byte wchar_t ABI.
+# No wchar_t value crosses into the firmware, so silence the linker's
+# size-mismatch note on both Zephyr link passes.
+foreach(link_target zephyr_pre0 zephyr_final)
+    if(TARGET ${link_target})
+        target_link_options(${link_target} PRIVATE -Wl,--no-wchar-size-warning)
+    endif()
+endforeach()
+
 target_link_libraries(app PRIVATE realtek_display_driver_library)
 target_link_libraries(app PRIVATE guiLib)
 target_include_directories(guiLib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
