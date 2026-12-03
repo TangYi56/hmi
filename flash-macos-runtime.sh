@@ -45,19 +45,20 @@ PORT="${PORT:-}"
 CHIP="${CHIP:-RTL8773G}"
 BAUD="${BAUD:-2000000}"
 
-# Lab Macs share the network, so a fixed address collides between them. Unset
-# takes the last 5 octets of en0 and falls back to hostname + IOPlatformUUID;
+# When BT_MAC is unset, use 02, two freshly randomized octets, and the last
+# three octets of en0 (or the existing hostname + IOPlatformUUID hash suffix).
 # BT_MAC=xxx overrides it and an explicit empty BT_MAC= disables -x.
 if [ -z "${BT_MAC+set}" ]; then
-  _bt_nic="$(ifconfig en0 2>/dev/null | awk '/[[:space:]]ether[[:space:]]/ {print $2; exit}')"
-  if [ -n "$_bt_nic" ] && [ "$_bt_nic" != "00:00:00:00:00:00" ] && (( (16#${_bt_nic%%:*} & 2) == 0 )); then
-    BT_MAC="02:${_bt_nic#*:}"
+  if _bt_nic="$(ifconfig en0 2>/dev/null | awk '/[[:space:]]ether[[:space:]]/ {print $2; exit}')" &&
+     [ -n "$_bt_nic" ] && [ "$_bt_nic" != "00:00:00:00:00:00" ] && (( (16#${_bt_nic%%:*} & 2) == 0 )); then
+    _bt_suffix="${_bt_nic: -8}"
   else
     _bt_seed="$(hostname 2>/dev/null)-$(ioreg -rd1 -c IOPlatformExpertDevice 2>/dev/null | awk -F'"' '/IOPlatformUUID/ {print $4}')"
     _bt_hash="$(printf '%s' "$_bt_seed" | shasum -a 256 | cut -c1-12)"
-    BT_MAC="02:${_bt_hash:0:2}:${_bt_hash:2:2}:${_bt_hash:4:2}:${_bt_hash:6:2}:${_bt_hash:8:2}"
+    _bt_suffix="${_bt_hash:4:2}:${_bt_hash:6:2}:${_bt_hash:8:2}"
   fi
-  unset _bt_nic _bt_seed _bt_hash
+  printf -v BT_MAC '02:%02x:%02x:%s' "$((RANDOM % 256))" "$((RANDOM % 256))" "$_bt_suffix"
+  unset _bt_nic _bt_seed _bt_hash _bt_suffix
 fi
 
 _usage() {

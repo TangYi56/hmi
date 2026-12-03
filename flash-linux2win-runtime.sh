@@ -23,10 +23,9 @@ WIN_HOST="${WIN_HOST:-main-win-pc}"
 PORT="${1:-${PORT:-COM4}}"
 CHIP="${CHIP:-RTL8773G}"
 BAUD="${BAUD:-2000000}"
-# Lab PCs share the network, so a fixed address collides between them. Unset
-# takes the last 5 octets of a stable physical NIC (wired first) and falls back
-# to hostname + machine-id; BT_MAC=xxx overrides it and an explicit empty
-# BT_MAC= disables -x.
+# When BT_MAC is unset, use 02, two freshly randomized octets, and the last
+# three octets of a physical NIC (or the existing host hash suffix).
+# BT_MAC=xxx overrides it and an explicit empty BT_MAC= disables -x.
 _bt_nic_mac() {
   for _p in /sys/class/net/*; do
     _if=${_p##*/}
@@ -43,13 +42,14 @@ _bt_nic_mac() {
 }
 if [ -z "${BT_MAC+set}" ]; then
   if _bt_mac="$(_bt_nic_mac)"; then
-    BT_MAC="02:${_bt_mac#*:}"
+    _bt_suffix="${_bt_mac: -8}"
   else
     _bt_seed="$(hostname 2>/dev/null)-$(cat /etc/machine-id 2>/dev/null || true)"
     _bt_hash="$(printf '%s' "$_bt_seed" | sha256sum | cut -c1-12)"
-    BT_MAC="02:${_bt_hash:0:2}:${_bt_hash:2:2}:${_bt_hash:4:2}:${_bt_hash:6:2}:${_bt_hash:8:2}"
+    _bt_suffix="${_bt_hash:4:2}:${_bt_hash:6:2}:${_bt_hash:8:2}"
   fi
-  unset _bt_mac _bt_seed _bt_hash
+  printf -v BT_MAC '02:%02x:%02x:%s' "$((RANDOM % 256))" "$((RANDOM % 256))" "$_bt_suffix"
+  unset _bt_mac _bt_seed _bt_hash _bt_suffix
 fi
 DRY="${DRY:-0}"
 # Runtime flashing must never reuse a previously extracted tool tree: tar does

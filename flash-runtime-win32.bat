@@ -17,7 +17,7 @@ rem Optional environment variables: BAUD, CHIP, MPCLI_EXE, DRY, NOPAUSE,
 rem BT_MAC, BT_MAC_AUTO.
 rem   BT_MAC=AA:BB:CC:DD:EE:FF  use this address
 rem   BT_MAC_AUTO=0             do not derive/write an address (keep the chip's)
-rem   otherwise                 derive a stable address from COMPUTERNAME + MachineGuid
+rem   otherwise                generate a randomized address
 
 rem A positional COM port takes precedence over the PORT environment variable.
 if not "%~1"=="" set "PORT=%~1"
@@ -27,15 +27,14 @@ rem CHIP is a directory name under tool\mpcli\fw\runtime_system_bin\
 rem (RTL8773G / RTL8783G / RTL87X3EP).
 if not defined CHIP set "CHIP=RTL8773G"
 if not defined BAUD set "BAUD=2000000"
-rem Lab PCs share the network, so a fixed address collides between them. Derive
-rem a stable per-machine address unless the caller supplies one or opts out:
-rem last 5 octets of the first physical NIC, else COMPUTERNAME + MachineGuid.
+rem Use 02, two freshly randomized octets, and the last three octets of the
+rem first physical NIC (or the existing COMPUTERNAME + MachineGuid hash suffix).
 if not defined BT_MAC (
   if not "%BT_MAC_AUTO%"=="0" (
-    powershell -NoProfile -Command "$n=Get-NetAdapter -Physical -Status Up -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -First 1; if($n){ $a=(($n.MacAddress -replace '-',':').Split(':')); if(([Convert]::ToInt32($a[0],16) -band 2) -eq 0){ '02:'+($a[1..5] -join ':') } }" > "%TEMP%\rtl87_bt_mac.txt" 2>nul
+    powershell -NoProfile -Command "$n=Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object Status -eq 'Up' | Sort-Object Name | Select-Object -First 1; if($n){ $a=(($n.MacAddress -replace '-',':').Split(':')); if(([Convert]::ToInt32($a[0],16) -band 2) -eq 0){ '02:{0:x2}:{1:x2}:{2}' -f (Get-Random -Maximum 256),(Get-Random -Maximum 256),($a[3..5] -join ':') } }" > "%TEMP%\rtl87_bt_mac.txt" 2>nul
     set /p BT_MAC=<"%TEMP%\rtl87_bt_mac.txt"
     if not defined BT_MAC (
-      powershell -NoProfile -Command "$g=(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Cryptography').MachineGuid; $s=$env:COMPUTERNAME+'-'+$g; $b=[Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($s)); $h=(-join ($b | ForEach-Object { $_.ToString('x2') })); '02:'+$h.Substring(0,2)+':'+$h.Substring(2,2)+':'+$h.Substring(4,2)+':'+$h.Substring(6,2)+':'+$h.Substring(8,2)" > "%TEMP%\rtl87_bt_mac.txt" 2>nul
+      powershell -NoProfile -Command "$g=(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Cryptography').MachineGuid; $s=$env:COMPUTERNAME+'-'+$g; $b=[Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($s)); $h=(-join ($b | ForEach-Object { $_.ToString('x2') })); '02:{0:x2}:{1:x2}:{2}:{3}:{4}' -f (Get-Random -Maximum 256),(Get-Random -Maximum 256),$h.Substring(4,2),$h.Substring(6,2),$h.Substring(8,2)" > "%TEMP%\rtl87_bt_mac.txt" 2>nul
       set /p BT_MAC=<"%TEMP%\rtl87_bt_mac.txt"
     )
     del "%TEMP%\rtl87_bt_mac.txt" >nul 2>nul
@@ -65,7 +64,7 @@ if not exist "%~dp0tool\mpcli\fw\runtime_system_bin\%CHIP%\" (
 
 if defined BT_MAC (set "BT_MAC_SHOW=%BT_MAC%") else (set "BT_MAC_SHOW=<keep>")
 echo [flash-runtime] exe  = %MPCLI_EXE%
-echo [flash-runtime] port = %PORT%   chip = %CHIP%   baud = %BAUD%   bt_mac = %BT_MAC_SHOW%
+echo [flash-runtime] port = %PORT%   chip = %CHIP%   baud = %BAUD%   bt_mac = !BT_MAC_SHOW!
 
 pushd "%~dp0tool\mpcli" >nul || goto :fail
 

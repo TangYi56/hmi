@@ -38,13 +38,14 @@ CHIP="${CHIP:-RTL8773G}"
 BAUD="${BAUD:-2000000}"
 
 # WSL2 regenerates eth0's MAC on every boot, so the NIC is not a stable source
-# here. Unset derives the address from hostname + machine-id instead; BT_MAC=xxx
-# overrides it and an explicit empty BT_MAC= disables -x.
+# here. Use 02, two freshly randomized octets, and the existing hash suffix
+# from hostname + machine-id. BT_MAC=xxx overrides it; empty disables -x.
 if [ -z "${BT_MAC+set}" ]; then
   _bt_seed="$(hostname 2>/dev/null)-$(cat /etc/machine-id 2>/dev/null || true)"
   _bt_hash="$(printf '%s' "$_bt_seed" | sha256sum | cut -c1-12)"
-  BT_MAC="02:${_bt_hash:0:2}:${_bt_hash:2:2}:${_bt_hash:4:2}:${_bt_hash:6:2}:${_bt_hash:8:2}"
-  unset _bt_seed _bt_hash
+  _bt_suffix="${_bt_hash:4:2}:${_bt_hash:6:2}:${_bt_hash:8:2}"
+  printf -v BT_MAC '02:%02x:%02x:%s' "$((RANDOM % 256))" "$((RANDOM % 256))" "$_bt_suffix"
+  unset _bt_seed _bt_hash _bt_suffix
 fi
 
 # ---- Checks ----

@@ -239,12 +239,12 @@ DRY=1 scripts/flash-linux2win-runtime.sh COM8         # only print the config, d
 ```
 
 All runtime entry points write the Bluetooth address through mpcli's `-x`.
-With `BT_MAC` unset they derive a stable per-machine address, so lab PCs no
-longer flash the same MAC. The source is the last 5 octets of a physical NIC
-(wired first on Linux, `en0` on macOS, the first `Up` physical adapter on
-Windows); when no such NIC exists it falls back to a `hostname + machine-id`
-hash (WSL always uses this fallback, because WSL2 regenerates `eth0`'s MAC on
-every boot). The result is always `02:xx:xx:xx:xx:xx`.
+With `BT_MAC` unset, the first octet is `02`, the second and third octets
+are randomized on each run, and the last three come from the local physical
+NIC (`en0` on macOS, or the first `Up` physical adapter on Windows). The
+Linux-to-Windows script uses the Linux NIC. If no eligible NIC is found, the
+last three octets come from the existing host hash. WSL always uses the host
+hash because WSL2 regenerates `eth0`'s MAC on every boot.
 `BT_MAC=AA:BB:CC:DD:EE:FF` overrides it; an explicitly empty `BT_MAC=` skips
 `-x` and leaves the chip's address unchanged. `cmd.exe` cannot tell an unset
 variable from an empty one, so `flash-runtime-win32.bat` users skip `-x` with
