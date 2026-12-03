@@ -12,6 +12,7 @@
 #include "trace.h"
 #include "wdg.h"
 #include "gui_server.h"
+#include "gui_api_dc.h"
 #include "address_map.h"
 #include "stdlib.h"
 #include "stdio.h"
@@ -21,8 +22,17 @@
 #define DSP_RSV_SIZE (512 * 1024)
 
 extern bool gui_port_dc_lcd_is_work(void);
+extern bool gui_port_lcd_is_on(void);
 
 static bool ble_bond_new_device_flag = false;
+
+static void port_gui_sleep(void)
+{
+    if (gui_port_lcd_is_on())
+    {
+        gui_display_off();
+    }
+}
 
 
 
@@ -130,7 +140,7 @@ static struct gui_os_api os_api =
     .f_malloc = NULL,
     .f_free = NULL,
     .f_realloc = NULL,
-    .gui_sleep_cb = NULL,
+    .gui_sleep_cb = port_gui_sleep,
 
     /*mem_size and lower_mem_size should be large than tlsf_size 3188 byte*/
     .mem_addr = (void *)port_mem_heap,

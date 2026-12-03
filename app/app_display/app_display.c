@@ -16,6 +16,7 @@
 #include "gui_message.h"
 
 #define LCD_DET_PATH "/dev/gpio1/p9"  /* P4_2 / GPIOB9 */
+#define APP_DISPLAY_KEEP_ACTIVE_MS 10000u
 
 static posix_fd_t s_lcd_det_fd = POSIX_FD_NULL;
 
@@ -72,7 +73,7 @@ static void lcd_det_init(void)
 static int app_display_init(void)
 {
     gui_server_init();
-    gui_set_keep_active_time(0xFFFFFFFFu);
+    gui_set_keep_active_time(APP_DISPLAY_KEEP_ACTIVE_MS);
     lcd_det_init();
     return 0;
 }

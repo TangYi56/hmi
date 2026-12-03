@@ -25,6 +25,10 @@
 #define DRV_LCD_WIDTH   360
 #define DRV_LCD_HIGHT   360
 
+/* Backlight pin of the auto-detect 360x360 panel (LCD_PIN_BL in
+ * lcd_auto_detect_360_360_qspi.c); high = backlight on. */
+#define LCD_BACKLIGHT_PIN P5_0
+
 
 #define LCD_SECTION_HEIGHT                      20
 
@@ -123,12 +127,28 @@ void port_gui_lcd_update(struct gui_dispdev *dc)
     }
 
 }
+static bool s_lcd_powered = true;
+
+bool gui_port_lcd_is_on(void)
+{
+    return s_lcd_powered;
+}
+
 static void gui_dc_lcd_power_on(void)
 {
+    if (s_lcd_powered) { return; }
+    s_lcd_powered = true;
+    Pad_Config(LCD_BACKLIGHT_PIN, PAD_SW_MODE, PAD_IS_PWRON, PAD_PULL_NONE,
+               PAD_OUT_ENABLE, PAD_OUT_HIGH);
     gui_log("port_gui_lcd_power_on");
 }
+
 static void gui_dc_lcd_power_off(void)
 {
+    if (!s_lcd_powered) { return; }
+    s_lcd_powered = false;
+    Pad_Config(LCD_BACKLIGHT_PIN, PAD_SW_MODE, PAD_IS_PWRON, PAD_PULL_NONE,
+               PAD_OUT_ENABLE, PAD_OUT_LOW);
     gui_log("port_gui_lcd_power_off");
 }
 static void gui_dc_lcd_init(void)

@@ -43,6 +43,12 @@ static struct k_work_delayable s_key_debounce_work;
 
 static void key_gpio_irq(void *arg);
 
+static void display_wake(void)
+{
+    gui_msg_t msg = { .event = GUI_EVENT_DISPLAY_ON };
+    (void)gui_send_msg_to_server(&msg);
+}
+
 static int key_set_trigger(uint8_t trigger)
 {
     posix_gpio_irq_t irq = {
@@ -85,6 +91,7 @@ static void key_debounce_work_handler(struct k_work *work)
     {
         home_timestamp_ms_press = k_uptime_get_32();
         app_haptic_ui(APP_HAPTIC_UI_PAGE);
+        display_wake();
     }
     else
     {
@@ -149,11 +156,12 @@ static uint16_t touch_clamp_coordinate(uint16_t coordinate, uint16_t max)
     return coordinate < max ? coordinate : (uint16_t)(max - 1U);
 }
 
-static void touch_update_latest(const posix_touch_data_t *touch_data,
+static bool touch_update_latest(const posix_touch_data_t *touch_data,
                                 bool pressed)
 {
     uint32_t timestamp_ms = gui_ms_get();
     uint32_t key = os_lock();
+    bool new_press = false;
 
     if (pressed)
     {
@@ -164,6 +172,7 @@ static void touch_update_latest(const posix_touch_data_t *touch_data,
 
         if (touch_latest.event != GUI_TOUCH_EVENT_DOWN)
         {
+            new_press = true;
             touch_latest.x_coordinate_start = x;
             touch_latest.y_coordinate_start = y;
             touch_latest.timestamp_ms_start = timestamp_ms;
@@ -180,6 +189,7 @@ static void touch_update_latest(const posix_touch_data_t *touch_data,
 
     touch_latest.timestamp_ms = timestamp_ms;
     os_unlock(key);
+    return new_press;
 }
 
 static void touch_reader_task(void *context)
@@ -227,7 +237,7 @@ static void touch_reader_task(void *context)
 
         if (ret == POSIX_ERR_TIMEOUT)
         {
-            touch_update_latest(&touch_data, false);
+            (void)touch_update_latest(&touch_data, false);
             continue;
         }
         if (ret < 0)
@@ -239,7 +249,10 @@ static void touch_reader_task(void *context)
 
         bool pressed = touch_data.point_count > 0 &&
                        touch_data.points[0].status == POSIX_TOUCH_PRESS;
-        touch_update_latest(&touch_data, pressed);
+        if (touch_update_latest(&touch_data, pressed))
+        {
+            display_wake();
+        }
     }
 }
 
