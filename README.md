@@ -48,6 +48,29 @@ scripts/build.sh -p       # 全量重新编译（pristine）
 - 改了 `prj.conf` / `Kconfig` 但不生效时，用 `-p` 全量编译。
 - 报 `west: command not found` 时先激活 Zephyr 虚拟环境。
 
+### 1.1 自动发布
+
+`.github/workflows/release.yml` 在推送 `watch-v<mp.ini 的 Version>` 标签时构建并发布：
+
+- 构建：从公开 west manifest 取码，使用 Zephyr SDK 0.16.9，执行 `scripts/build.sh -p`。
+- 产物：`image/` 放新编译的版本化 `app_MP-*.bin`、由 `ui/generate.mjs` +
+  `scripts/pack-user-data1.sh` 生成的 `UserData1_MP-*.bin`、从 `script` 分支取的
+  runtime 镜像、`flash_map.ini`、生成的 `flash_image.json`；`debug/` 放 `app.trace`、`app.map`、
+  `app.elf`、`README.txt`、`SHA256SUMS`、`manifest-revisions.yml` 和 build info。
+  发布包 `watch-<version>-firmware.zip` 解压后就是 `image/` + `debug/` 两级目录。
+- 发布：GitHub Release；同一个 workflow 通过 Gitee API 发布到 `realmcu/hmi`。
+- 前置：仓库 Secrets 配 `GITEE_TOKEN`（需要能读私有 `priodigit/smartwatchui360360`，
+  并有 `realmcu/hmi` 的 release 权限）；可选 Variable `GITEE_USERNAME`，默认 `realmcu_admin`；
+  可选 Variable `WATCH_RELEASE_TARGET=github|gitee|both`，默认 `both`。
+- 兼容：公开 HoneyGUI 镜像未定义 `REALTEK_H264_DECODER` / `REALTEK_BUILD_REAL_CANVAS`，
+  CI 构建前会删掉这两行 `=n`（效果等同于未定义）。
+- 手动运行：Actions -> Release firmware -> Run workflow；`publish_to` 可选
+  `github` / `gitee` / `both`，未勾选 `publish` 时只构建、不创建 release。
+
+标签必须与 `mp.ini` 的 `Version` 一致，例如 `Version=1.12.2.0` 对应
+`watch-v1.12.2.0`。发布版本号以 `mp.ini` 为准。只验证构建、不发 release 时可以推
+`watch-ci-*` 标签。
+
 ## 2. 下载
 
 板子接在 Windows 工作机上，Linux 侧通过 SSH（默认 `main-win-pc`，串口默认 `COM4`）
