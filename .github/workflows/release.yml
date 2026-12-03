@@ -1,0 +1,494 @@
+name: Release firmware
+
+# Build the watch application from the public west manifests and publish the
+# firmware images. Tag pushes create a release; manual runs only build unless
+# "publish" is checked.
+on:
+  push:
+    tags:
+      - 'watch-v*'
+      # Build-only validation tags. They never create a release.
+      - 'watch-ci-*'
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to build
+        required: false
+        default: RTL8773GTP-WATCH-360X360
+      version:
+        description: Release version (must match mp.ini when set)
+        required: false
+        default: ''
+      publish:
+        description: Create the selected release(s)
+        type: boolean
+        required: false
+        default: false
+      publish_to:
+        description: Where to publish
+        type: choice
+        required: false
+        default: both
+        options:
+          - both
+          - github
+          - gitee
+
+permissions:
+  contents: write
+
+concurrency:
+  group: watch-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  BOARD: rtl87x3g_evb
+  MANIFEST_REPO: https://github.com/realmcu/HMI-MANIFEST.git
+  MANIFEST_FILE: watch/rtl8773gtp-watch-360360-gitee.yml
+  GITEE_OWNER: realmcu
+  GITEE_REPO: hmi
+  GITEE_BRANCH: RTL8773GTP-WATCH-360X360
+  ZEPHYR_SDK_VERSION: 0.16.9
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          fetch-depth: 0
+
+      - name: Resolve release metadata
+        id: meta
+        shell: bash
+        env:
+          WATCH_RELEASE_TARGET: ${{ vars.WATCH_RELEASE_TARGET }}
+        run: |
+          set -euo pipefail
+          git fetch --tags --force origin >/dev/null 2>&1 || true
+
+          sha="$(git rev-parse HEAD)"
+          mp_version="$(sed -n 's/^[[:space:]]*Version[[:space:]]*=[[:space:]]*//p' mp.ini | head -n1 | tr -d '\r')"
+          [ -n "$mp_version" ] || { echo "::error::cannot read Version from mp.ini"; exit 1; }
+
+          version="${{ inputs.version }}"
+          [ -n "$version" ] || version="$mp_version"
+          if [ "$version" != "$mp_version" ]; then
+            echo "::error::requested version $version does not match mp.ini Version $mp_version"
+            exit 1
+          fi
+
+          mode=build
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            tag="${GITHUB_REF_NAME}"
+            case "$tag" in
+              watch-v*)
+                mode=release
+                tag_version="${tag#watch-v}"
+                ;;
+              watch-ci-*)
+                mode=build
+                tag_version="$version"
+                ;;
+              *)
+                echo "::error::unexpected tag $tag"
+                exit 1
+                ;;
+            esac
+            if [ "$mode" = "release" ] && [ "$tag_version" != "$version" ]; then
+              echo "::error::tag $tag does not match mp.ini Version $version"
+              exit 1
+            fi
+          else
+            tag="watch-v${version}"
+          fi
+
+          if [ "$mode" = "release" ] || [ "${{ inputs.publish }}" = "true" ]; then
+            publish=true
+          else
+            publish=false
+          fi
+
+          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+            target="${WATCH_RELEASE_TARGET:-both}"
+          else
+            target="${{ inputs.publish_to }}"
+            [ -n "$target" ] || target=both
+          fi
+
+          {
+            echo "sha=$sha"
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "title=RTL8773GTP Watch 360x360 ${version}"
+            echo "publish=$publish"
+            echo "target=$target"
+          } >> "${GITHUB_OUTPUT}"
+
+          echo "Building $tag from $sha (publish=$publish, target=$target)"
+
+      - name: Check Gitee credentials
+        shell: bash
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: |
+          if [ -z "${GITEE_TOKEN:-}" ]; then
+            echo "::error::GITEE_TOKEN is required to clone the private watch UI repository"
+            echo "Add it under Settings > Secrets and variables > Actions, or mirror the UI repository to GitHub."
+            exit 1
+          fi
+
+      - name: Install build dependencies
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential ninja-build device-tree-compiler gperf libssl-dev zip jq
+          python -m pip install --upgrade pip
+          python -m pip install west==1.5.0 cmake ninja kconfiglib pyyaml
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Restore Zephyr SDK
+        id: sdk-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/zephyr-sdk-0.16.9
+          key: zephyr-sdk-0.16.9-arm-zephyr-eabi-v1
+
+      - name: Install Zephyr SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="$HOME/zephyr-sdk-0.16.9"
+          if [ ! -x "$sdk/arm-zephyr-eabi/bin/arm-zephyr-eabi-gcc" ]; then
+            base="https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v0.16.9"
+            dl="$RUNNER_TEMP/zephyr-sdk"
+            mkdir -p "$dl"
+
+            curl -fL --retry 5 --retry-delay 5 -o "$dl/minimal.tar.xz" \
+              "$base/zephyr-sdk-0.16.9_linux-x86_64_minimal.tar.xz"
+            echo "b433f19b334cd15f4d7696a958dda214a7737cf41432900d076adce4253782a5  $dl/minimal.tar.xz" \
+              | sha256sum -c -
+            tar -xJf "$dl/minimal.tar.xz" -C "$HOME"
+
+            curl -fL --retry 5 --retry-delay 5 -o "$dl/arm-zephyr-eabi.tar.xz" \
+              "$base/toolchain_linux-x86_64_arm-zephyr-eabi.tar.xz"
+            echo "81162a8326e3cb82fcc53f20528aa7abec29a0bf8376fa009e0c887ba864aaf8  $dl/arm-zephyr-eabi.tar.xz" \
+              | sha256sum -c -
+            tar -xJf "$dl/arm-zephyr-eabi.tar.xz" -C "$sdk"
+          fi
+          echo "ZEPHYR_SDK_INSTALL_DIR=$sdk" >> "$GITHUB_ENV"
+          echo "$sdk/arm-zephyr-eabi/bin" >> "$GITHUB_PATH"
+          echo "ZEPHYR_TOOLCHAIN_VARIANT=zephyr" >> "$GITHUB_ENV"
+
+      - name: Fetch west workspace
+        shell: bash
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          GITEE_USERNAME: ${{ vars.GITEE_USERNAME }}
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          git config --global url."https://gitee.com/".insteadOf "ssh://git@gitee.com/"
+          git config --global credential.https://gitee.com.helper \
+            '!f() { echo username="${GITEE_USERNAME:-realmcu_admin}"; echo "password=${GITEE_TOKEN}"; }; f'
+
+          ws="$GITHUB_WORKSPACE/ws"
+          mkdir -p "$ws"
+          west init -m "$MANIFEST_REPO" --mr master --mf "$MANIFEST_FILE" "$ws"
+          cd "$ws"
+          for attempt in 1 2 3; do
+            if west update --narrow -o=--depth=1; then
+              break
+            fi
+            if [ "$attempt" = "3" ]; then
+              echo "::error::west update failed after 3 attempts"
+              exit 1
+            fi
+            echo "west update failed; retrying in 20s"
+            sleep 20
+          done
+
+      - name: Restore SDK binary assets
+        id: sdk-assets
+        uses: actions/cache@v4
+        with:
+          path: |
+            ws/zephyrproject/realtek-app/bin
+            ws/zephyrproject/realtek-app/tools
+          key: rtl87x3g-zsdk-watch-v1.14.3.2-assets-v1
+
+      - name: Fetch SDK binary assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 "$GITHUB_WORKSPACE/ws/zephyrproject/realtek-app/fetch_assets.py"
+
+      - name: Fix SDK tool permissions
+        shell: bash
+        run: |
+          set -euo pipefail
+          gadgets="$GITHUB_WORKSPACE/ws/zephyrproject/realtek-app/tools/Gadgets"
+          chmod +x "$gadgets/prepend_header" "$gadgets/md5" \
+            "$gadgets/md5_generate.sh" "$gadgets/version_gen_config.sh" \
+            "$gadgets/version_generation/GitGenerateVersion.sh"
+
+      - name: Pin application checkout
+        shell: bash
+        env:
+          BUILD_SHA: ${{ steps.meta.outputs.sha }}
+        run: |
+          set -euo pipefail
+          app="$GITHUB_WORKSPACE/ws/applications"
+          git -C "$app" remote add github https://github.com/realmcu/hmi.git 2>/dev/null || true
+          if ! git -C "$app" fetch --depth=1 github "$BUILD_SHA"; then
+            git -C "$app" fetch --tags --force --depth=1 github "+refs/tags/*:refs/tags/*"
+          fi
+          git -C "$app" fetch --tags --force --depth=1 github "+refs/tags/*:refs/tags/*" || true
+          git -C "$app" checkout --detach "$BUILD_SHA"
+          test "$(git -C "$app" rev-parse HEAD)" = "$BUILD_SHA"
+
+      - name: Prepare build inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$GITHUB_WORKSPACE/ws/applications"
+
+          # The public HoneyGUI mirror does not define these two options. This
+          # branch sets both to n, so dropping the lines keeps the same result
+          # while avoiding Kconfig's unknown-symbol error.
+          sed -i -E \
+            '/^[[:space:]]*CONFIG_REALTEK_H264_DECODER[[:space:]]*=/d; /^[[:space:]]*CONFIG_REALTEK_BUILD_REAL_CANVAS[[:space:]]*=/d' \
+            "$app/prj.conf"
+
+          # VERSION is gitignored and normally generated locally. The public SDK
+          # defaults ENABLE_GENERATE_VERSION to OFF, so seed the GCID it needs.
+          version="${{ steps.meta.outputs.version }}"
+          IFS=. read -r major minor patch tweak <<< "$version"
+          gcid="$(git -C "$app" rev-parse --short=8 HEAD)"
+          {
+            echo "VERSION_MAJOR = ${major:-0}"
+            echo "VERSION_MINOR = ${minor:-0}"
+            echo "PATCHLEVEL = ${patch:-0}"
+            echo "VERSION_TWEAK = ${tweak:-0}"
+            echo "EXTRAVERSION = master"
+            echo "VERSION_GCID = 0x${gcid}"
+          } > "$app/VERSION"
+
+      - name: Install Zephyr Python dependencies
+        shell: bash
+        run: |
+          python -m pip install --disable-pip-version-check \
+            -r "$GITHUB_WORKSPACE/ws/zephyrproject/zephyr/scripts/requirements-base.txt"
+
+      - name: Build
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/ws"
+          ./scripts/build.sh -p
+
+      - name: Build USER_DATA1 image
+        shell: bash
+        run: |
+          set -euo pipefail
+          ws="$GITHUB_WORKSPACE/ws"
+          cd "$ws/ui"
+          node generate.mjs . --no-code
+
+          raw="$(find "$ws/ui/build" -maxdepth 1 -name 'app_romfs_0x*.bin' -print -quit)"
+          [ -n "$raw" ] || { echo "::error::app_romfs_0x*.bin was not produced"; exit 1; }
+          out="$GITHUB_WORKSPACE/userdata"
+          mkdir -p "$out"
+          bash "$ws/scripts/pack-user-data1.sh" "$raw" "$ws/applications/mp.ini" "$out"
+          mp_ud="$(find "$out" -maxdepth 1 -name 'UserData1_MP-*.bin' -print -quit)"
+          [ -n "$mp_ud" ] || { echo "::error::UserData1_MP-*.bin was not produced"; exit 1; }
+          echo "USER_DATA1: $mp_ud"
+
+      - name: Package firmware
+        shell: bash
+        run: |
+          set -euo pipefail
+          ws="$GITHUB_WORKSPACE/ws"
+          version="${{ steps.meta.outputs.version }}"
+          dist="$GITHUB_WORKSPACE/dist"
+          mkdir -p "$dist"
+
+          runtime_src="$ws/scripts/tool/mpcli/fw/runtime_system_bin/RTL8773G"
+          [ -d "$runtime_src" ] || { echo "::error::runtime directory not found: $runtime_src"; exit 1; }
+          image_dir="$dist/image"
+          debug_dir="$dist/debug"
+          mkdir -p "$image_dir" "$debug_dir"
+          cp -a "$runtime_src"/*.bin "$image_dir/"
+          cp -a "$runtime_src"/*.ini "$image_dir/"
+          cp -a "$runtime_src"/rtl8773gtp/*.bin "$image_dir/"
+          cp -a "$runtime_src"/rtl8773gtp/rcfg/For\ EVB/* "$image_dir/"
+          (
+            cd "$ws/scripts/tool/mpcli"
+            ./mpcli --gen-json --bin-dir "$image_dir"
+          )
+          test -f "$image_dir/flash_image.json"
+          mv "$image_dir/flash_image_report.txt" "$debug_dir/"
+
+          userdata_mp="$(find "$GITHUB_WORKSPACE/userdata" -maxdepth 1 -name 'UserData1_MP-*.bin' -print -quit)"
+          [ -n "$userdata_mp" ] || { echo "::error::UserData1_MP-*.bin was not produced"; exit 1; }
+          cp "$userdata_mp" "$image_dir/"
+
+          mp_bin="$(find "$ws/applications/bin" -maxdepth 1 -name 'app_MP-*.bin' -print -quit)"
+          [ -n "$mp_bin" ] || { echo "::error::app_MP-*.bin was not produced"; exit 1; }
+          cp "$mp_bin" "$image_dir/"
+          for f in app.trace app.map app.elf; do
+            if [ -f "$ws/applications/bin/$f" ]; then
+              cp "$ws/applications/bin/$f" "$debug_dir/$f"
+            fi
+          done
+          cp "$ws/applications/VERSION" "$debug_dir/VERSION.txt"
+          (cd "$ws" && west manifest --freeze > "$debug_dir/manifest-revisions.yml")
+
+          runtime_commit="$(git -C "$ws/scripts" rev-parse HEAD)"
+          {
+            echo "version=$version"
+            echo "tag=${{ steps.meta.outputs.tag }}"
+            echo "commit=$(git -C "$ws/applications" rev-parse HEAD)"
+            echo "board=$BOARD"
+            echo "zephyr_sdk=zephyr-sdk-${ZEPHYR_SDK_VERSION}"
+            echo "runtime_source=scripts/tool/mpcli/fw/runtime_system_bin/RTL8773G"
+            echo "runtime_commit=${runtime_commit}"
+            echo "ui_commit=$(git -C "$ws/ui" rev-parse HEAD)"
+            echo "user_data=included"
+            echo "userdata_file=$(basename "$userdata_mp")"
+            echo "run=https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          } > "$debug_dir/build-info.txt"
+
+          cat > "$debug_dir/README.txt" <<EOF
+          RTL8773GTP Watch 360x360 firmware ${version}
+
+          Commit: $(git -C "$ws/applications" rev-parse HEAD)
+          Runtime: scripts branch (${runtime_commit})
+          Runtime source: scripts/tool/mpcli/fw/runtime_system_bin/RTL8773G
+
+          Layout (two second-level directories):
+            image/  flashable images: versioned app_MP-*.bin, runtime images,
+                    UserData1_MP-*.bin, flash_map.ini and flash_image.json
+            debug/  app.trace, app.map, app.elf, README, checksums and metadata
+
+          Flash runtime:
+            cd image
+            mpcli -f flash_image.json -a -c COMx -b 3000000 -M 5 -r -u -d -T RTL87X3G
+
+          The app is provided as the versioned app_MP-*.bin OTA/MP image.
+
+          USER_DATA1 is the MP-wrapped UI ROMFS. Use the repository's
+          flash-*-user-data1.sh helper; it strips the MP header, checks Image ID
+          0xFFFE and flashes at USER_DATA1_ADDR.
+
+          EOF
+
+          (cd "$dist" && find image debug -type f ! -path 'debug/SHA256SUMS' -print0 \
+            | sort -z | xargs -0 sha256sum > debug/SHA256SUMS)
+          stage="$GITHUB_WORKSPACE/watch-${version}"
+          mkdir -p "$stage"
+          cp -a "$dist"/. "$stage/"
+          zip_path="$dist/watch-${version}-firmware.zip"
+          (cd "$GITHUB_WORKSPACE" && zip -q -r "$zip_path" "watch-${version}")
+          (cd "$dist" && sha256sum "watch-${version}-firmware.zip" > "watch-${version}-firmware.zip.sha256")
+
+          {
+            echo "## ${version}"
+            echo
+            echo "- Commit: \`$(git -C "$ws/applications" rev-parse HEAD)\`"
+            echo "- Board: \`${BOARD}\`"
+            echo "- Runtime: \`scripts\` branch, \`${runtime_commit}\`"
+            echo "- Workflow run: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo
+            echo "### Package"
+            echo
+            echo "- \`image/\`: versioned \`app_MP-*.bin\`, \`UserData1_MP-*.bin\`, runtime images from the \`scripts\` branch, \`flash_map.ini\` and generated \`flash_image.json\`."
+            echo "- \`debug/\`: trace/map/elf, README, checksums and build metadata."
+            echo "- \`watch-${version}-firmware.zip\`: the complete two-directory package."
+            echo "- USER_DATA1 / UI ROMFS is generated by \`ui/generate.mjs\` and wrapped by \`scripts/pack-user-data1.sh\`."
+            echo
+            echo "### Changes"
+            echo
+            echo '```'
+            git -C "$GITHUB_WORKSPACE" log --oneline -10
+            echo '```'
+          } > "$GITHUB_WORKSPACE/RELEASE_NOTES.md"
+
+          ls -lh "$dist"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: watch-firmware-${{ steps.meta.outputs.version }}
+          path: dist/
+          retention-days: 30
+
+      - name: Publish GitHub release
+        if: steps.meta.outputs.publish == 'true' && (steps.meta.outputs.target == 'both' || steps.meta.outputs.target == 'github')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          TITLE: ${{ steps.meta.outputs.title }}
+          SHA: ${{ steps.meta.outputs.sha }}
+        run: |
+          set -euo pipefail
+          mapfile -t assets < <(find dist -maxdepth 1 -type f -print | sort)
+          [ "${#assets[@]}" -gt 0 ] || { echo "::error::no release assets found"; exit 1; }
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${assets[@]}" --clobber
+            gh release edit "$TAG" --title "$TITLE" --notes-file RELEASE_NOTES.md
+          else
+            gh release create "$TAG" "${assets[@]}" --title "$TITLE" \
+              --notes-file RELEASE_NOTES.md --target "$SHA"
+          fi
+
+      - name: Publish Gitee release
+        if: steps.meta.outputs.publish == 'true' && (steps.meta.outputs.target == 'both' || steps.meta.outputs.target == 'gitee')
+        shell: bash
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          TITLE: ${{ steps.meta.outputs.title }}
+          SHA: ${{ steps.meta.outputs.sha }}
+        run: |
+          set -euo pipefail
+          api="https://gitee.com/api/v5/repos/${GITEE_OWNER}/${GITEE_REPO}"
+          body="$(cat RELEASE_NOTES.md)"
+
+          existing="$(curl -fsS -H "Authorization: token ${GITEE_TOKEN}" \
+            "${api}/releases/tags/${TAG}" || true)"
+          if [ -n "$existing" ] && [ "$existing" != "null" ]; then
+            release_id="$(printf '%s' "$existing" | jq -r '.id')"
+            payload="$(jq -n --arg name "$TITLE" --arg body "$body" \
+              '{name: $name, body: $body}')"
+            curl -fsS -X PATCH -H "Authorization: token ${GITEE_TOKEN}" \
+              -H 'Content-Type: application/json' \
+              -d "$payload" "${api}/releases/${release_id}" >/dev/null
+            echo "Gitee release ${TAG} already exists; updated notes, assets left untouched"
+            exit 0
+          fi
+
+          payload="$(jq -n --arg tag "$TAG" --arg name "$TITLE" --arg body "$body" \
+            --arg target "$SHA" \
+            '{tag_name: $tag, name: $name, body: $body, target_commitish: $target, prerelease: false}')"
+          response="$(curl -fsS -X POST -H "Authorization: token ${GITEE_TOKEN}" \
+            -H 'Content-Type: application/json' \
+            -d "$payload" "${api}/releases")"
+          release_id="$(printf '%s' "$response" | jq -r '.id')"
+          [ "$release_id" != "null" ] || { echo "::error::Gitee did not return a release id"; exit 1; }
+
+          for file in dist/*; do
+            [ -f "$file" ] || continue
+            echo "Uploading $(basename "$file") to Gitee release ${TAG}"
+            curl -fsS -X POST -H "Authorization: token ${GITEE_TOKEN}" \
+              -F "file=@${file}" "${api}/releases/${release_id}/attach_files"
+          done
