@@ -23,8 +23,34 @@ WIN_HOST="${WIN_HOST:-main-win-pc}"
 PORT="${1:-${PORT:-COM4}}"
 CHIP="${CHIP:-RTL8773G}"
 BAUD="${BAUD:-2000000}"
-# Unset uses this default; an explicitly empty BT_MAC= disables -x.
-BT_MAC="${BT_MAC-03:87:73:87:73:13}"
+# Lab PCs share the network, so a fixed address collides between them. Unset
+# takes the last 5 octets of a stable physical NIC (wired first) and falls back
+# to hostname + machine-id; BT_MAC=xxx overrides it and an explicit empty
+# BT_MAC= disables -x.
+_bt_nic_mac() {
+  for _p in /sys/class/net/*; do
+    _if=${_p##*/}
+    case "$_if" in
+      lo|docker*|veth*|virbr*|br-*|tun*|tap*|wg*|zt*|tailscale*|vmnet*|vboxnet*) continue ;;
+    esac
+    _m=$(cat "$_p/address" 2>/dev/null) || continue
+    [ -n "$_m" ] && [ "$_m" != "00:00:00:00:00:00" ] || continue
+    if (( (16#${_m%%:*} & 2) != 0 )); then continue; fi
+    printf '%s\n' "$_m"
+    return 0
+  done
+  return 1
+}
+if [ -z "${BT_MAC+set}" ]; then
+  if _bt_mac="$(_bt_nic_mac)"; then
+    BT_MAC="02:${_bt_mac#*:}"
+  else
+    _bt_seed="$(hostname 2>/dev/null)-$(cat /etc/machine-id 2>/dev/null || true)"
+    _bt_hash="$(printf '%s' "$_bt_seed" | sha256sum | cut -c1-12)"
+    BT_MAC="02:${_bt_hash:0:2}:${_bt_hash:2:2}:${_bt_hash:4:2}:${_bt_hash:6:2}:${_bt_hash:8:2}"
+  fi
+  unset _bt_mac _bt_seed _bt_hash
+fi
 DRY="${DRY:-0}"
 # Runtime flashing must never reuse a previously extracted tool tree: tar does
 # not delete files that disappeared from the bundle, and stale .bin files can
@@ -41,6 +67,7 @@ fi
 if [ "$DRY" = "1" ]; then
   echo "[ssh-runtime][dry-run] host = $WIN_HOST   port = $PORT"
   echo "[ssh-runtime][dry-run] chip = $CHIP   baud = $BAUD"
+  echo "[ssh-runtime][dry-run] bt_mac = ${BT_MAC:-<keep>}"
   echo "[ssh-runtime][dry-run] env  = %USERPROFILE%\\.rtl87-flash"
   echo "[ssh-runtime][dry-run] provision from tool/mpcli and flash-runtime-win32.bat when missing"
   echo "[ssh-runtime][dry-run] runtime image is currently $RUNTIME_ROOT/$CHIP"
@@ -111,7 +138,7 @@ fi
 echo "[ssh-runtime] host = $WIN_HOST   port = $PORT"
 echo "[ssh-runtime] chip = $CHIP   baud = $BAUD   bt_mac = $BT_MAC"
 
-remote_cmd="set \"CHIP=${CHIP}\" && set \"BAUD=${BAUD}\" && set \"BT_MAC=${BT_MAC}\" && set \"NOPAUSE=1\" && call \"${WIN_RUNTIME_FLASH}\" ${PORT}"
+remote_cmd="set \"CHIP=${CHIP}\" && set \"BAUD=${BAUD}\" && set \"BT_MAC=${BT_MAC}\" && set \"BT_MAC_AUTO=0\" && set \"NOPAUSE=1\" && call \"${WIN_RUNTIME_FLASH}\" ${PORT}"
 set +e
 ssh "$WIN_HOST" "$remote_cmd"
 RC=$?

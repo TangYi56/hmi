@@ -17,6 +17,8 @@
 #   scripts/flash-runtime-wsl.sh COM8             # specify the COM port
 #   PORT=COM8 BAUD=3000000 scripts/flash-runtime-wsl.sh
 #   CHIP=RTL8783G scripts/flash-runtime-wsl.sh    # switch chip
+#   BT_MAC=AA:BB:CC:DD:EE:FF scripts/flash-runtime-wsl.sh  # override the derived BT address
+#   BT_MAC= scripts/flash-runtime-wsl.sh          # keep the chip's BT address (-x disabled)
 #   DRY=1 scripts/flash-runtime-wsl.sh COM8       # only print the command to run
 #
 # Note: the firmware directory needs no wslpath conversion -- mpcli.exe locates fw/ itself via sys.executable,
@@ -35,6 +37,16 @@ MPCLI_EXE="${MPCLI_EXE:-$SCRIPT_DIR/tool/mpcli/mpcli.exe}"
 CHIP="${CHIP:-RTL8773G}"
 BAUD="${BAUD:-2000000}"
 
+# WSL2 regenerates eth0's MAC on every boot, so the NIC is not a stable source
+# here. Unset derives the address from hostname + machine-id instead; BT_MAC=xxx
+# overrides it and an explicit empty BT_MAC= disables -x.
+if [ -z "${BT_MAC+set}" ]; then
+  _bt_seed="$(hostname 2>/dev/null)-$(cat /etc/machine-id 2>/dev/null || true)"
+  _bt_hash="$(printf '%s' "$_bt_seed" | sha256sum | cut -c1-12)"
+  BT_MAC="02:${_bt_hash:0:2}:${_bt_hash:2:2}:${_bt_hash:4:2}:${_bt_hash:6:2}:${_bt_hash:8:2}"
+  unset _bt_seed _bt_hash
+fi
+
 # ---- Checks ----
 [ -f "$MPCLI_EXE" ] || { echo "[flash-runtime] mpcli.exe 不存在: $MPCLI_EXE" >&2; exit 1; }
 [ -d "$(dirname "$MPCLI_EXE")/fw/runtime_system_bin/$CHIP" ] || {
@@ -44,7 +56,7 @@ BAUD="${BAUD:-2000000}"
 }
 
 echo "[flash-runtime] exe  = $MPCLI_EXE"
-echo "[flash-runtime] port = $PORT   chip = $CHIP   baud = $BAUD"
+echo "[flash-runtime] port = $PORT   chip = $CHIP   baud = $BAUD   bt_mac = ${BT_MAC:-<keep>}"
 
 # mpcli.exe(frozen) locates fw/ and config/ via the sys.executable directory, independent of CWD;
 # cd-ing to the exe directory here just keeps behavior consistent with flash-wsl-app.sh.
@@ -54,6 +66,9 @@ cd "$(dirname "$MPCLI_EXE")"
 # but SYSTEM_Config lands in the protected 0x70002000 (OEM_CFG region), and without -u it cannot be written.
 # -T is derived automatically from CHIP (RTL8773G -> RTL87X3G), no need to pass it.
 set -- --flash-runtime "$CHIP" -c "$PORT" -u -d -b "$BAUD"
+if [ -n "$BT_MAC" ]; then
+  set -- "$@" -x "$BT_MAC"
+fi
 
 if [ "${DRY:-0}" = "1" ]; then
   printf '[flash-runtime][dry-run] %q ' "$MPCLI_EXE"; printf '%q ' "$@"; echo

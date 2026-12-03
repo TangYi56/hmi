@@ -45,6 +45,21 @@ PORT="${PORT:-}"
 CHIP="${CHIP:-RTL8773G}"
 BAUD="${BAUD:-2000000}"
 
+# Lab Macs share the network, so a fixed address collides between them. Unset
+# takes the last 5 octets of en0 and falls back to hostname + IOPlatformUUID;
+# BT_MAC=xxx overrides it and an explicit empty BT_MAC= disables -x.
+if [ -z "${BT_MAC+set}" ]; then
+  _bt_nic="$(ifconfig en0 2>/dev/null | awk '/[[:space:]]ether[[:space:]]/ {print $2; exit}')"
+  if [ -n "$_bt_nic" ] && [ "$_bt_nic" != "00:00:00:00:00:00" ] && (( (16#${_bt_nic%%:*} & 2) == 0 )); then
+    BT_MAC="02:${_bt_nic#*:}"
+  else
+    _bt_seed="$(hostname 2>/dev/null)-$(ioreg -rd1 -c IOPlatformExpertDevice 2>/dev/null | awk -F'"' '/IOPlatformUUID/ {print $4}')"
+    _bt_hash="$(printf '%s' "$_bt_seed" | shasum -a 256 | cut -c1-12)"
+    BT_MAC="02:${_bt_hash:0:2}:${_bt_hash:2:2}:${_bt_hash:4:2}:${_bt_hash:6:2}:${_bt_hash:8:2}"
+  fi
+  unset _bt_nic _bt_seed _bt_hash
+fi
+
 _usage() {
   die "${2:-未知参数: $1}
   用法: $(basename "${BASH_SOURCE[0]}") [--port <dev>] [--chip <RTL8773G|RTL8783G|RTL87X3EP>] [--baud <n>] [<dev>] [<chip>]
@@ -132,7 +147,7 @@ $(printf '       %s\n' $_ports)"
 fi
 
 echo "[flash-runtime] mpcli = $MPCLI"
-echo "[flash-runtime] port  = $PORT   chip = $CHIP   baud = $BAUD"
+echo "[flash-runtime] port  = $PORT   chip = $CHIP   baud = $BAUD   bt_mac = ${BT_MAC:-<keep>}"
 
 # mpcli writes its log next to the executable; if that is not writable it crashes at startup, so fall back to MPCLI_LOG_DIR.
 if [ -z "${MPCLI_LOG_DIR:-}" ] && [ ! -w "$(dirname "$MPCLI")" ]; then
@@ -146,6 +161,9 @@ export MPCLI_LOG_DIR
 # but SYSTEM_Config lands in the protected 0x70002000 (OEM_CFG region), and without -u it cannot be written.
 # -T is derived automatically from CHIP (RTL8773G -> RTL87X3G), no need to pass it.
 set -- --flash-runtime "$CHIP" -c "$PORT" -u -d -b "$BAUD"
+if [ -n "$BT_MAC" ]; then
+  set -- "$@" -x "$BT_MAC"
+fi
 
 if [ "${DRY:-0}" = "1" ]; then
   printf '[flash-runtime][dry-run] %q ' "$MPCLI"; printf '%q ' "$@"; echo
