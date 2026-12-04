@@ -14,7 +14,7 @@
 #include "rtl876x_pinmux.h"
 #include "app_lower_init.h"
 #include "gui_server.h"
-#include "ble_init.h"
+#include "hmi_bt_task.h"
 
 int main(void)
 {
@@ -28,7 +28,7 @@ int main(void)
     gui_server_init();
     gui_set_keep_active_time(10000000);
 
-    app_ble_init();
+    hmi_bt_task_init();
 
     return 0;
 }

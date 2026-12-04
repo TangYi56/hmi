@@ -25,7 +25,7 @@ extern uint32_t sys_timestamp_get_us(void);
 static int app_mpu_config(void)
 {
     uint32_t mpu_cfg_rbar = SPIC1_MEM_BASE | (1 << 1); // SH:0, AP:1, XN:0
-    uint32_t limit_addr = SPIC1_MEM_BASE + 0x400000; // PXN:0, EN:1
+    uint32_t limit_addr = SPIC1_MEM_BASE + 0x800000; // PXN:0, EN:1 (PSRAM1 is 8 MB)
     uint8_t region_num = 2;
     //uint8_t attribute = 0xFF;
     uint8_t attribute = 0x44;
@@ -33,6 +33,17 @@ static int app_mpu_config(void)
     mpu_config_print();
     mpu_set_region(mpu_cfg_rbar, limit_addr, region_num, attribute, true);
     mpu_config_print();
+    {
+        uint32_t mpu_cfg_rbar = SPIC3_MEM_BASE | (1 << 1); // SH:0, AP:1, XN:0
+        uint32_t limit_addr = SPIC3_MEM_BASE + 0x800000; // PXN:0, EN:1 (PSRAM1 is 8 MB)
+        uint8_t region_num = 4;
+        //uint8_t attribute = 0xFF;
+        uint8_t attribute = 0x44;
+
+
+        mpu_set_region(mpu_cfg_rbar, limit_addr, region_num, attribute, true);
+        mpu_config_print();
+    }
 
     return 0;
 }

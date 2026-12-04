@@ -20,6 +20,8 @@
 static rtk_display_t *display;
 static uint8_t *full_fb_a;
 static uint8_t *full_fb_b;
+static uint8_t *full_fb_c;
+static uint8_t  psram_cycle;
 static uint32_t full_pixels;
 static uint32_t full_bytes;
 
@@ -150,21 +152,33 @@ static void port_gui_lcd_update(struct gui_dispdev *dc)
 
     if (!in_psram)
     {
+        /* The last section's staging DMA has to land before the frame is handed over. */
         dashboard_dma_wait();
         psram_pixels = 0;
+
+        /* Previous hand-over: read-only poll. With three buffers the switch is a
+         * frame old, so this only spins if the GUI ran ahead of the VSYNC. */
+        if (!rtk_display_switch_done(display))
+        {
+            (void)rtk_display_wait_complete(display, RTK_DISPLAY_WAIT_FOREVER);
+        }
     }
 
-    if (rtk_display_submit(display, target, full_pixels,
-                           RTK_DISPLAY_WAIT_FOREVER) != 0)
     {
-        gui_log("LCD frame submit failed");
-        return;
+        int ret = rtk_display_submit(display, target, full_pixels,
+                                     RTK_DISPLAY_WAIT_FOREVER, in_psram);
+        if (ret != 0)
+        {
+            gui_log("LCD frame submit failed");
+            return;
+        }
     }
-    (void)rtk_display_wait_complete(display, RTK_DISPLAY_WAIT_FOREVER);
 
     if (!in_psram)
     {
-        psram_frame = (target == full_fb_a) ? full_fb_b : full_fb_a;
+        psram_cycle = (uint8_t)((psram_cycle + 1U) % 3U);
+        psram_frame = (psram_cycle == 0U) ? full_fb_a :
+                      (psram_cycle == 1U) ? full_fb_b : full_fb_c;
     }
 }
 
@@ -187,12 +201,17 @@ static void gui_dc_lcd_power_off(void)
 static bool gui_dc_reserve_psram_frames(uint32_t width, uint32_t height, uint32_t bits)
 {
     uint32_t frame_bytes = width * height * (bits / 8U);
+#if CONFIG_REALTEK_LCD_DC_DOUBLE
+    const uint32_t frames = 2U;
+#else
+    const uint32_t frames = 3U;
+#endif
 
     if (width == 0 || height == 0 ||
-        frame_bytes * 2U + DASHBOARD_LCD_FB_OFFSET > CONFIG_REALTEK_LCD_FULL_FB_SIZE)
+        frame_bytes * frames + DASHBOARD_LCD_FB_OFFSET > CONFIG_REALTEK_LCD_FULL_FB_SIZE)
     {
-        gui_log("LCD %ux%u %ubit framebuffer does not fit: %u bytes",
-                width, height, bits, frame_bytes);
+        gui_log("LCD %ux%u %ubit framebuffer does not fit: %u bytes x%u",
+                width, height, bits, frame_bytes, (unsigned)frames);
         return false;
     }
 
@@ -200,6 +219,8 @@ static bool gui_dc_reserve_psram_frames(uint32_t width, uint32_t height, uint32_
     full_pixels = (uint32_t)width * height;
     full_fb_a = (uint8_t *)(SPIC1_MEM_BASE + DASHBOARD_LCD_FB_OFFSET);
     full_fb_b = full_fb_a + frame_bytes;
+    full_fb_c = full_fb_b + frame_bytes;
+    psram_cycle = 0;
     return true;
 }
 
@@ -273,7 +294,7 @@ void gui_port_dc_init(void)
     }
 
     psram_frame = full_fb_a;
-    psram_pixels = 0;
+    psram_cycle = 0;
     if (GDMA_channel_request(&dma_num, NULL, true))
     {
         dma_ready = true;

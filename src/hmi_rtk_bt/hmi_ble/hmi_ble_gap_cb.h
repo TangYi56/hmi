@@ -4,21 +4,25 @@
  * SPDX-License-Identifier: LicenseRef-Realtek-5-Clause
  */
 
-#ifndef _APP_BLE_CTRL_H_
-#define _APP_BLE_CTRL_H_
+#ifndef _BLE_GAP_CB_APP__
+#define _BLE_GAP_CB_APP__
 
 #ifdef __cplusplus
 extern "C" {
 #endif
+#include <gap.h>
 
-#include "app_msg.h"
+T_APP_RESULT hmi_ble_gap_callback(uint8_t cb_type, void *p_cb_data);
 
-void app_ble_ctrl_init(void);
 
-void app_ble_ctrl_handle_gap_msg(T_IO_MSG *p_gap_msg);
+/** End of PERIPH_APP
+* @}
+*/
+
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* _APP_BLE_CTRL_H_ */
+#endif
+

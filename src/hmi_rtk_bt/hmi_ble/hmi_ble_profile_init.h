@@ -4,20 +4,17 @@
  * SPDX-License-Identifier: LicenseRef-Realtek-5-Clause
  */
 
-#ifndef _APP_BLE_CLIENT__
-#define _APP_BLE_CLIENT__
+#ifndef _BLE_PROFILE_INIT_APP__
+#define _BLE_PROFILE_INIT_APP__
 
 #ifdef __cplusplus
-extern "C"
-{
+extern "C" {
 #endif
 
-/**
- * @brief Initialize the enabled GATT client profiles.
- */
-void app_ble_client_init(void);
+void hmi_ble_profile_init(void);
 
 #ifdef __cplusplus
 }
 #endif
+
 #endif

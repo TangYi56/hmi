@@ -29,8 +29,6 @@ extern "C" {
 #define NAVI_QR_URL_MAX_LEN                256U
 #define NAVI_QR_URL_BASE                   \
     "https://github.com/realmcu/HoneyBox/releases/latest/download/HoneyBox.apk"
-/* Product identity embedded in the QR code. hmi_dashboard ships "RTL8773E";
- * this board is an RTL8773G, so the model byte follows the hardware. */
 #define NAVI_QR_MODEL_ID                   "RTL8773G"
 #define NAVI_QR_SN                         "0529"
 
@@ -69,9 +67,6 @@ void navi_projection_core_init(void);
 
 /** Bind / unbind the outbound L1 carrier. */
 void navi_projection_set_carrier(navi_carrier_tx_t tx);
-
-/** Feed raw bytes received from the carrier into the L1 reassembler. */
-void navi_projection_feed_l1(const uint8_t *data, uint16_t len);
 
 void navi_projection_set_gui_callbacks(navi_gui_frame_cb_t frame_cb,
                                        navi_gui_reset_cb_t reset_cb,
