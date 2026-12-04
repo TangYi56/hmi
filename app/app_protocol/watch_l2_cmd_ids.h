@@ -19,5 +19,6 @@
 #define WATCH_L2_CMD_FILE_XFER    0x10u   /* file transfer */
 #define WATCH_L2_CMD_MODEL        0x12u   /* canonical app-model snapshot */
 #define WATCH_L2_CMD_RECORD       0x14u   /* microphone recording upload */
+#define WATCH_L2_CMD_GOD_MODE     0x15u   /* privileged debug operations */
 
 #endif /* _WATCH_L2_CMD_IDS_H_ */
