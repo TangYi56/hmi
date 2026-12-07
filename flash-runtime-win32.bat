@@ -1,6 +1,9 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
 
+rem shift also shifts %0, so capture the script directory before parsing args.
+set "SCRIPT_DIR=%~dp0"
+
 rem Flash the bundled runtime firmware from native Windows cmd.exe.
 rem
 rem Unlike flash-win32-app.bat (which flashes a single App image at 0x7009E000),
@@ -22,7 +25,7 @@ rem   otherwise                generate a randomized address
 rem A positional COM port takes precedence over the PORT environment variable.
 if not "%~1"=="" set "PORT=%~1"
 
-if not defined MPCLI_EXE set "MPCLI_EXE=%~dp0tool\mpcli\mpcli.exe"
+if not defined MPCLI_EXE set "MPCLI_EXE=%SCRIPT_DIR%tool\mpcli\mpcli.exe"
 rem CHIP is a directory name under tool\mpcli\fw\runtime_system_bin\
 rem (RTL8773G / RTL8783G / RTL87X3EP).
 if not defined CHIP set "CHIP=RTL8773G"
@@ -55,10 +58,10 @@ if not exist "%MPCLI_EXE%" (
   echo [flash-runtime] mpcli.exe not found: %MPCLI_EXE% 1>&2
   goto :fail
 )
-if not exist "%~dp0tool\mpcli\fw\runtime_system_bin\%CHIP%\" (
+if not exist "%SCRIPT_DIR%tool\mpcli\fw\runtime_system_bin\%CHIP%\" (
   echo [flash-runtime] Chip dir not found: fw\runtime_system_bin\%CHIP% 1>&2
   echo [flash-runtime] Available: 1>&2
-  dir /b /ad "%~dp0tool\mpcli\fw\runtime_system_bin" 1>&2
+  dir /b /ad "%SCRIPT_DIR%tool\mpcli\fw\runtime_system_bin" 1>&2
   goto :fail
 )
 
@@ -66,7 +69,7 @@ if defined BT_MAC (set "BT_MAC_SHOW=%BT_MAC%") else (set "BT_MAC_SHOW=<keep>")
 echo [flash-runtime] exe  = %MPCLI_EXE%
 echo [flash-runtime] port = %PORT%   chip = %CHIP%   baud = %BAUD%   bt_mac = !BT_MAC_SHOW!
 
-pushd "%~dp0tool\mpcli" >nul || goto :fail
+pushd "%SCRIPT_DIR%tool\mpcli" >nul || goto :fail
 
 rem -u -d must be passed explicitly: mpcli --flash-runtime only injects
 rem -M 5 -r -b 3000000, and SYSTEM_Config lands in the protected OEM_CFG

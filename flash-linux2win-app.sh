@@ -13,7 +13,13 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+# The script branch is mounted at <workspace>/scripts by the watch manifest,
+# but older workspaces keep it at <workspace>/applications/scripts.
+if [ -f "$SCRIPT_DIR/../prj.conf" ]; then
+  REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+else
+  REPO_ROOT="$(cd "$SCRIPT_DIR/../applications" && pwd)"
+fi
 
 # Support both <workspace>/applications/scripts and <workspace>/scripts.
 if [ -f "$REPO_ROOT/CMakeLists.txt" ]; then

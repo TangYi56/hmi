@@ -3,10 +3,12 @@
 Common utility scripts in this directory, covering the full **build -> flash -> capture log** chain for RTL87X3G applications. The `scripts/...` examples below work both for the nested `<workspace>/applications/scripts` layout and for a top-level `<workspace>/scripts` checkout. Each script resolves paths relative to its own location and does not depend on the current directory at invocation.
 
 - `build.sh` -- `west build` wrapper
+- `build.bat` / `build.sh` -- resolve `honeygui-designer-target.json`, pass `HONEYGUI_UI_DIR` to CMake, and force a pristine build when the selected UI root changes
 - `flash-linux-app.sh` -- flash the App with the Linux build of `mpcli` on native Linux
 - `flash-linux2win-app.sh` -- from a Linux workstation, drive the Windows PC connected to the board over SSH to flash the App
 - `flash-wsl-app.sh` -- drive the Windows `mpcli.exe` from WSL2 to flash the App
-- `flash-win32-app.bat` -- call `mpcli.exe` directly from a native Windows cmd to flash the App
+- `flash-win32-app.bat` -- call `mpcli.exe` directly from a native Windows cmd to flash the App and print the selected UI root
+- `flash-win32-romfs.bat` -- flash the romfs image selected by `honeygui-designer-target.json`; by default this is `<ui_root>/build/app_romfs_<romfsBaseAddr>.bin`
 - `flash-macos-app.sh` -- flash the App with the macOS build of `mpcli` on **macOS** (serial port auto-detection of `cu.*`), see "macOS native"
 - `flash-runtime-linux.sh` / `flash-runtime-wsl.sh` / `flash-runtime-win32.bat` / `flash-macos-runtime.sh` -- flash the **whole runtime** (boot patch / upperstack / stack & sys patch / DSP / Config, 11 images in total), see "2.5 Flashing the runtime"
 - `flash-linux2win-runtime.sh` -- from a Linux workstation, drive the Windows PC over SSH to flash the runtime
@@ -284,12 +286,16 @@ This script shares the Windows cache with `flash-linux2win-app.sh` and `flash-li
 
 ### Notes
 
-- **The runtime does not contain the APP**. The 11 image addresses are `0x70002000`(SYSTEM_Config) / `4000`+`7000`(boot patch0/1) / `a000`(upperstack) / `49000`(OTA header) / `4a000`(stack patch) / `7c000`(sys patch) / `21e000`+`2bc000`+`2fc000`(DSP sys/app/cfg) / `306000`(APP_Config), **with no APP at `0x7009E000`**. A full flash takes two steps:
+- **The runtime contains neither the APP nor the HoneyGUI romfs**. The 11 image addresses are `0x70002000`(SYSTEM_Config) / `4000`+`7000`(boot patch0/1) / `a000`(upperstack) / `49000`(OTA header) / `4a000`(stack patch) / `7c000`(sys patch) / `21e000`+`2bc000`+`2fc000`(DSP sys/app/cfg) / `306000`(APP_Config), **with no APP at `0x7009E000`** and no `USER_DATA1` romfs at `0x704D1000`. A full flash takes three steps:
   ```bash
   scripts/flash-runtime-linux.sh          # 1. flash the runtime first
-  scripts/flash-linux-app.sh              # 2. then flash applications/bin/app.bin
+  # 2. flash the selected UI root's app_romfs_0x704D1000.bin to 0x704D1000
+  scripts/flash-linux-app.sh              # 3. then flash applications/bin/app.bin
   ```
 - **`-u -d` are added explicitly by the script; do not remove them**. mpcli's `--flash-runtime` only injects `-M 5 -r -b 3000000`, and `SYSTEM_Config` lands in the protected `0x70002000` (OEM_CFG region), which cannot be written without `-u`.
+- **DSP version**: the bundled RTL8773G runtime contains DSP **3.0.5.82**. Internal Rust watch packages commonly use **3.0.5.85**. Mixing 3.0.5.82 can leave A2DP linked with `packets=N`, while `audio_track_write` fails and no audio is produced. If 3.0.5.85 is required, use a matching delivery runtime and partition map instead of replacing only one DSP image.
+- **mpcli `flash_size`**: `config/chip_configs/RTL87X3G/custom_config.ini` must use **`0x1000000` (16 MiB)**. With `0x200000`, low addresses may still program, but high UI/romfs addresses fail or behave unpredictably.
+- **Do not mix Rust delivery images with this layout**: the Rust package places UI at `0x70536000` (`watch-ui-nor.bin`), while this repository's HoneyGUI romfs is at `0x704D1000`. Panel drivers may also differ (for example GC9B7X versus ST77916). Flashing only the APP without matching runtime resources can program successfully and then reboot during boot.
 - `--flash-runtime` **does not support** `--gen-output-dir`; the generated `flash_image.json` / `flash_image_report.txt` inevitably go to `fw/runtime_system_bin/<CHIP>/`. They are ignored in `tool/mpcli/.gitignore` and will not pollute the repo.
 - The WSL version reads firmware over a UNC path (`\\wsl.localhost\...`), slower than native Linux (scanning 11 bins takes ~2.5s vs 0.03s). If that is too slow, copy `fw/runtime_system_bin/<CHIP>` to a Windows drive and use the two-step approach:
   ```bash
