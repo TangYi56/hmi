@@ -110,3 +110,5 @@ SphinxLint.txt
 TextEncoding.txt
 YAMLLint.txt
 VERSION
+tests/
+docs/

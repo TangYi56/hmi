@@ -97,9 +97,21 @@ if(EXISTS ${GSENSOR_SD001_SAMPLE_DIR}/sample_25hz_sd001.c)
         ${GSENSOR_SD001_SAMPLE_DIR})
 endif()
 
-# Product UI exported by HoneyGUI Designer (west project watch_ui, also mounted at the topdir).
-# Generated artifacts are not copied into the firmware tree; ui/ is used directly as the source dir to avoid hundreds of generated copies.
-add_subdirectory(${HMI_COMPONENT_ROOT}/ui ${CMAKE_CURRENT_BINARY_DIR}/watch_ui)
+# Product UI exported by HoneyGUI Designer (also mounted at the west topdir).
+# HONEYGUI_UI_DIR defaults to ui (preserving legacy workspace compatibility),
+# and can be overridden to ui_move or ui_round_watch.
+# Generated artifacts are not copied into the firmware tree; build directly
+# from the selected source directory.
+set(HONEYGUI_UI_DIR "ui" CACHE STRING
+      "HoneyGUI product UI root under west topdir (ui, ui_move, or ui_round_watch)")
+if(NOT EXISTS "${HMI_COMPONENT_ROOT}/${HONEYGUI_UI_DIR}/CMakeLists.txt")
+    message(FATAL_ERROR
+        "HONEYGUI_UI_DIR=${HONEYGUI_UI_DIR}: missing "
+        "${HMI_COMPONENT_ROOT}/${HONEYGUI_UI_DIR}/CMakeLists.txt")
+endif()
+message(STATUS "[honeygui] product UI root: ${HMI_COMPONENT_ROOT}/${HONEYGUI_UI_DIR}")
+add_subdirectory(${HMI_COMPONENT_ROOT}/${HONEYGUI_UI_DIR}
+                 ${CMAKE_CURRENT_BINARY_DIR}/watch_ui)
 
 if(1) #set to 1 to enable or variable to for depnedency
 
