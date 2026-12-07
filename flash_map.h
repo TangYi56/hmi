@@ -30,14 +30,14 @@
 #define APP_DEFINED_SECTION_ADDR        0x704C2000
 #define APP_DEFINED_SECTION_SIZE        0x0000F000  //60K Bytes
 #define USER_DATA1_ADDR                 0x704D1000
-#define USER_DATA1_SIZE                 0x00B2F000  //11452K Bytes
+#define USER_DATA1_SIZE                 0x0082F000  //8380K Bytes (Main UI RomFS)
 #define USER_DATA1_WITH_HEADER          1
-#define USER_DATA2_ADDR                 0x00000000
-#define USER_DATA2_SIZE                 0x00000000  //0K Bytes
-#define USER_DATA2_WITH_HEADER          0
-#define USER_DATA3_ADDR                 0x00000000
-#define USER_DATA3_SIZE                 0x00000000  //0K Bytes
-#define USER_DATA3_WITH_HEADER          0
+#define USER_DATA2_ADDR                 0x70D00000
+#define USER_DATA2_SIZE                 0x00200000  //2048K Bytes (External Designer Watchface RomFS)
+#define USER_DATA2_WITH_HEADER          1
+#define USER_DATA3_ADDR                 0x70F00000
+#define USER_DATA3_SIZE                 0x00100000  //1024K Bytes (External Photo Watchface Flat Bin)
+#define USER_DATA3_WITH_HEADER          1
 #define USER_DATA4_ADDR                 0x00000000
 #define USER_DATA4_SIZE                 0x00000000  //0K Bytes
 #define USER_DATA4_WITH_HEADER          0
