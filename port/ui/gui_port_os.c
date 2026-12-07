@@ -18,6 +18,7 @@
 #include "stdio.h"
 #include "gui_api.h"
 #include "trace.h"
+#include <zephyr/kernel.h>
 
 #define DSP_RSV_SIZE (512 * 1024)
 
@@ -73,7 +74,13 @@ bool port_thread_mdelay(uint32_t ms)
 
 uint32_t port_thread_ms_get(void)
 {
-    return sys_timestamp_get();
+    /*
+     * HoneyGUI object timers use absolute comparisons. The Realtek ROM
+     * timestamp wraps roughly every 1.193 hours, which can strand an expiry
+     * value in the previous epoch. Use Zephyr's monotonic 32-bit uptime
+     * clock instead; it only wraps after ~49.7 days.
+     */
+    return k_uptime_get_32();
 }
 
 uint32_t port_thread_us_get(void)

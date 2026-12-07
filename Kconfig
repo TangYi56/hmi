@@ -40,6 +40,15 @@ config RTK_BR_PROFILE_PAN
 	depends on RTK_BT_BREDR
 	default n
 
+config HEALTH_USE_SD001_SAMPLE
+	bool "Replay the embedded SD_001 trace as pedometer input"
+	default n
+	help
+	  Debug aid: the health worker keeps its 25 Hz pacing but feeds the
+	  embedded SD_001 Q9 accelerometer trace into GSA instead of live
+	  sensor data. The trace adds about 527 KB of read-only data to the
+	  application image, so keep this off in product builds.
+
 endmenu
 
 menu "Zephyr Kernel"

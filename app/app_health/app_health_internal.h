@@ -41,7 +41,11 @@ extern "C" {
 
 /* Debug input source: keep the sensor read as the 25 Hz pacing source, but
  * feed the embedded SD_001 Q9 trace into GSA instead of live sensor data. */
+#ifdef CONFIG_HEALTH_USE_SD001_SAMPLE
 #define HEALTH_USE_SD001_SAMPLE  1
+#else
+#define HEALTH_USE_SD001_SAMPLE  0
+#endif
 
 /* OSIF uses larger numbers for higher priorities. Keep the worker below
  * app_task (priority 3) so sampling cannot preempt event dispatch. */

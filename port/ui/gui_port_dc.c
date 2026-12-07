@@ -103,6 +103,12 @@ void port_gui_lcd_update(struct gui_dispdev *dc)
     uint32_t total_section_cnt = (rtk_lcd_hal_get_height() / LCD_SECTION_HEIGHT + ((
             rtk_lcd_hal_get_height() % LCD_SECTION_HEIGHT) ? 1 : 0));
 
+    if (dc->cache_need_clean)
+    {
+        SCB_CleanInvalidateDCache();
+        dc->cache_need_clean = false;
+    }
+
     if (dc->section_count == 0)
     {
         rtk_lcd_hal_set_TE_type(LCDC_TE_TYPE_NO_TE);

@@ -427,13 +427,15 @@ static void worker_fn(void *context)
         posix_close(gs);
         goto done;
     }
-#else
+#endif
     if (!health_algorithm_driver_init(HEALTH_ODR_HZ))
     {
         APP_LOGE("health_algorithm_init failed");
+#if !HEALTH_USE_SD001_SAMPLE
+        posix_close(gs);
+#endif
         goto done;
     }
-#endif
     /* Start the bucket clean; the today total is seeded by start() and must
      * survive a worker restart within the same day. */
     mutex_take(s_state_mutex);
